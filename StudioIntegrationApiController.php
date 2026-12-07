@@ -310,6 +310,15 @@ class StudioIntegrationApiController extends PKPBaseController
      */
     public function publicationArtifact(IlluminateRequest $input): JsonResponse
     {
+        try {
+            return $this->handlePublicationArtifact($input);
+        } catch (HttpResponseException $error) {
+            return $error->getResponse();
+        }
+    }
+
+    private function handlePublicationArtifact(IlluminateRequest $input): JsonResponse
+    {
         $validator = \PKP\validation\ValidatorFactory::make($input->all(), [
             'action' => 'required|in:inspect,transfer',
             'submissionId' => 'required|integer|min:1',
@@ -365,7 +374,7 @@ class StudioIntegrationApiController extends PKPBaseController
         $authorize = function () use ($context, $user, $submissionId, $data, $expectedIssueId) {
             $submission = Repo::submission()->get($submissionId);
             if (!$submission || (int)$submission->getData('contextId') !== (int)$context->getId()) {
-                abort(404, 'Submission not found.');
+                throw new HttpResponseException($this->error('proof_target_missing', 'Submission not found.', 404));
             }
 
             $stages = Repo::user()->getAccessibleWorkflowStages(
@@ -379,7 +388,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 Role::ROLE_ID_SUB_EDITOR,
                 Role::ROLE_ID_ASSISTANT,
             ])) {
-                abort(403, 'Editorial access to this submission in production is required.');
+                throw new HttpResponseException($this->error('proof_target_forbidden', 'Editorial access to this submission in production is required.', 403));
             }
 
             $publication = Repo::publication()->get((int)$submission->getData('currentPublicationId'));
@@ -389,7 +398,7 @@ class StudioIntegrationApiController extends PKPBaseController
                     !$user->hasRole([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN], $context->getId()) ||
                     !$publication || (int)$publication->getData('issueId') !== $expectedIssueId ||
                     (int)$submission->getData('status') !== Submission::STATUS_SCHEDULED) {
-                    abort(409, 'The article no longer belongs to the inspected planned issue.');
+                    throw new HttpResponseException($this->error('proof_target_changed', 'The article no longer belongs to the inspected planned issue.', 409));
                 }
             }
             $expectedStatus = $expectedIssueId !== null ? Submission::STATUS_SCHEDULED : Submission::STATUS_QUEUED;
@@ -400,16 +409,13 @@ class StudioIntegrationApiController extends PKPBaseController
                 (isset($data['publicationId']) &&
                     (int)$data['publicationId'] !== (int)$publication->getId())
             ) {
-                abort(
-                    409,
-                    'Inspect the current unpublished production version before transferring a publication artifact.'
-                );
+                throw new HttpResponseException($this->error('proof_target_changed', 'Inspect the current unpublished production version before transferring a publication artifact.', 409));
             }
             if (isset($data['expectedWorkflowToken']) && !hash_equals(WorkflowSnapshot::create($submission, $publication)['stateToken'], (string)$data['expectedWorkflowToken'])) {
-                abort(409, 'OJS metadata or workflow state changed. Inspect the destination again.');
+                throw new HttpResponseException($this->error('proof_target_changed', 'OJS metadata or workflow state changed. Inspect the destination again.', 409));
             }
             if (($data['format'] ?? '') === 'epub' && !Repo::submission()->canEditPublication($submissionId, $user->getId())) {
-                abort(403, 'Native publication edit permission required.');
+                throw new HttpResponseException($this->error('proof_target_forbidden', 'Native publication edit permission required.', 403));
             }
             return [$submission, $publication];
         };
@@ -593,7 +599,7 @@ class StudioIntegrationApiController extends PKPBaseController
                     $submission->getData('locale')
                 );
                 if ($errors) {
-                    abort(422, 'The publication proof file failed OJS validation.');
+                    throw new HttpResponseException($this->error('proof_file_invalid', 'The publication proof file failed OJS validation.', 422));
                 }
 
                 $submissionFileId = Repo::submissionFile()->add(

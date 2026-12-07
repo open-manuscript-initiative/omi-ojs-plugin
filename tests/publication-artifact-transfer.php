@@ -4,6 +4,12 @@ namespace Illuminate\Http {
     class JsonResponse { public function __construct(public array $data, public int $status = 200) {} public function header($key, $value) { return $this; } }
     class Request { public function __construct(public array $data) {} public function all() { return $this->data; } public function validate($rules) { return $this->data; } }
 }
+namespace Illuminate\Http\Exceptions {
+    class HttpResponseException extends \RuntimeException {
+        public function __construct(private \Illuminate\Http\JsonResponse $response) { parent::__construct(); }
+        public function getResponse(): \Illuminate\Http\JsonResponse { return $this->response; }
+    }
+}
 namespace PKP\validation {
     class ValidatorFactory {
         public static function make(array $data, array $rules) {
@@ -396,13 +402,8 @@ namespace {
         $request = bodyFor('jats', $jats, 'article.jats.xml', 'application/xml');
         $request['expectedWorkflowToken'] = \APP\plugins\generic\studioIntegration\classes\Core\WorkflowSnapshot::create(State::$rows['submissions'][12], State::$rows['publications'][13])['stateToken'];
         $setup();
-        try {
-            $result = $send($request);
-            if ($result->status === $status) continue;
-            throw new \RuntimeException('Expected rejection ' . $status);
-        } catch (HttpFailure $failure) {
-            check($failure->getCode() === $status, 'Wrong rejection status');
-        }
+        $result = $send($request);
+        check($result->status === $status, 'Unexpected artifact rejection status: ' . $result->status);
         check(!State::$files && !State::$rows['galleys'] && !State::$rows['proofs'], 'Failed transfer left artifacts');
     }
 
