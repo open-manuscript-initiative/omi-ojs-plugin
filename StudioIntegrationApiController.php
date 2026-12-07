@@ -310,7 +310,7 @@ class StudioIntegrationApiController extends PKPBaseController
      */
     public function publicationArtifact(IlluminateRequest $input): JsonResponse
     {
-        $data = $input->validate([
+        $validator = \PKP\validation\ValidatorFactory::make($input->all(), [
             'action' => 'required|in:inspect,transfer',
             'submissionId' => 'required|integer|min:1',
             'manuscriptId' => 'required|string|max:128',
@@ -327,6 +327,10 @@ class StudioIntegrationApiController extends PKPBaseController
             'expectedInstallationId' => 'required_with:expectedIssueId|string|max:255',
             'confirmed' => 'required_if:action,transfer|accepted',
         ]);
+        if ($validator->fails()) {
+            return $this->error('invalid_publication_artifact_request', 'Provide a complete publication artifact request.', 422);
+        }
+        $data = $validator->validated();
 
         $request = Application::get()->getRequest();
         $context = $request->getContext();

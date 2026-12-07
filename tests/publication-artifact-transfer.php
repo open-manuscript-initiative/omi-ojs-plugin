@@ -2,7 +2,18 @@
 /** Controller contract test with in-memory PKP repositories. Real OJS production acceptance remains required. */
 namespace Illuminate\Http {
     class JsonResponse { public function __construct(public array $data, public int $status = 200) {} public function header($key, $value) { return $this; } }
-    class Request { public function __construct(public array $data) {} public function validate($rules) { return $this->data; } }
+    class Request { public function __construct(public array $data) {} public function all() { return $this->data; } public function validate($rules) { return $this->data; } }
+}
+namespace PKP\validation {
+    class ValidatorFactory {
+        public static function make(array $data, array $rules) {
+            return new class($data) {
+                public function __construct(private array $data) {}
+                public function fails(): bool { return !isset($this->data['action'], $this->data['submissionId'], $this->data['manuscriptId']); }
+                public function validated(): array { return $this->data; }
+            };
+        }
+    }
 }
 namespace PKP\core { class PKPBaseController {} }
 namespace PKP\security { class Role { const ROLE_ID_MANAGER = 16; const ROLE_ID_SITE_ADMIN = 1; const ROLE_ID_SUB_EDITOR = 17; const ROLE_ID_ASSISTANT = 4097; } }
