@@ -44,21 +44,31 @@ jobs:
       - name: Check out the plugin
         uses: actions/checkout@v4
 
-      # The organization allowlist must include this composite action and its referenced sub-actions.
-      - name: Prepare OJS test environment
-        uses: pkp/pkp-github-actions@v1
-        with:
-          application: ojs
-          branch: ${{ matrix.pkp-ref }}
-          repository: pkp
-          node_version: 20
+      - name: Prepare the official OJS distribution and disposable database
+        env:
+          PKP_REF: ${{ matrix.pkp-ref }}
+        run: |
+          set -euo pipefail
+          app_dir="$HOME/ojs"
+          mkdir -p "$app_dir"
+          container_id="$(docker create "pkpofficial/ojs:$PKP_REF")"
+          trap 'docker rm -v "$container_id" >/dev/null' EXIT
+          docker cp "$container_id:/var/www/html/." "$app_dir/"
+          cp "$app_dir/config.TEMPLATE.inc.php" "$app_dir/config.inc.php"
+          mkdir -p "$app_dir/files"
+          sudo systemctl start mysql
+          mysql -uroot -proot <<'SQL'
+          CREATE DATABASE `ojs-ci` CHARACTER SET utf8mb4;
+          CREATE USER 'ojs-ci'@'localhost' IDENTIFIED BY 'ojs-ci';
+          GRANT ALL PRIVILEGES ON `ojs-ci`.* TO 'ojs-ci'@'localhost';
+          SQL
 
       - name: Select PHP for the native installation lifecycle
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
-          extensions: mbstring, xml, mysqli, pdo_mysql, intl, gd, zip
+          extensions: bcmath, curl, mbstring, xml, mysqli, pdo_mysql, intl, gd, zip, fileinfo
 
       - name: Load the plugin in OJS
         env:
@@ -76,7 +86,10 @@ jobs:
           plugin_dir="$app_dir/plugins/generic/studioIntegration"
           mkdir -p "$plugin_dir"
           rsync -a --exclude='.git/' --exclude='pkp-github-actions/' --exclude='dist/' "$GITHUB_WORKSPACE"/ "$plugin_dir"/
+          # Register the candidate during installation, then exercise plugin discovery on the installed site.
+          cp .github/actions/native-lifecycle.php "$app_dir/omi-native-lifecycle.php"
           cd "$app_dir"
+          OMI_NATIVE_INSTALL_TEST=1 OMI_NATIVE_TEST_APP="$app_dir" php omi-native-lifecycle.php initialize
           bash "$plugin_dir/.github/actions/tests.sh"
 
       - name: Install and upgrade as a separate unprivileged PHP user
@@ -104,9 +117,6 @@ jobs:
           sudo chown -R omi-plugin-test "$app_dir"
           chmod -R a+rX "$package_dir"
           cd "$app_dir"
-          sudo -u omi-plugin-test env \
-            OMI_NATIVE_INSTALL_TEST=1 OMI_NATIVE_TEST_APP="$app_dir" \
-            php omi-native-lifecycle.php initialize
           for start_archive in "$known_good" "$baseline"; do
             for operation in install upgrade; do
               sudo -u omi-plugin-test env \
