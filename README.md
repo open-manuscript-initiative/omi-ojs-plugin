@@ -10,7 +10,7 @@ The plugin implements the **OMI Integration API v1 / OJS profile** (`omi-integra
 - **Plugin type:** PKP Generic Plugin
 - **OMI protocol:** `omi-integration/1`
 - **Profile:** `omi-integration/1/ojs`
-- **Current source version:** `1.13.0.0`
+- **Current source version:** `1.13.1.0`
 - **License:** GNU General Public License v3.0
 
 The current integration supports role-aware author, editor and reviewer workflows, protected manuscript import, reviewer-scoped file access, native OJS review forms, signed review writeback, direct author submissions, and editor-authenticated publication artifact transfer. Development on `main` may contain improvements that are newer than the latest published release.
@@ -84,6 +84,7 @@ See [Planned issue import](docs/planned-issue-import.md) and [Publication artifa
 
 - production-stage inspection before transfer;
 - provenance-verified transfer of self-contained HTML, JATS XML, print PDF and interactive PDF artifacts;
+- EPUB 3 article proof transfer (Preview) after Studio validates the exact file with EPUBCheck;
 - independent verification of `omi-publication-build@0.1.0` SHA-256 provenance;
 - stable per-manuscript/locale/format galley identity and idempotent retries;
 - changed artifacts create a new proof while keeping the same logical galley;
