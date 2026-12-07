@@ -10,6 +10,7 @@ namespace PKP\validation {
             return new class($data) {
                 public function __construct(private array $data) {}
                 public function fails(): bool { return !isset($this->data['action'], $this->data['submissionId'], $this->data['manuscriptId']); }
+                public function failed(): array { return array_fill_keys(array_diff(['action', 'submissionId', 'manuscriptId'], array_keys($this->data)), []); }
                 public function validated(): array { return $this->data; }
             };
         }

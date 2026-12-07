@@ -325,10 +325,11 @@ class StudioIntegrationApiController extends PKPBaseController
             'expectedWorkflowToken' => 'sometimes|string|size:64',
             'expectedIssueId' => 'sometimes|integer|min:1',
             'expectedInstallationId' => 'required_with:expectedIssueId|string|max:255',
-            'confirmed' => 'required_if:action,transfer|accepted',
+            'confirmed' => 'exclude_unless:action,transfer|required|accepted',
         ]);
         if ($validator->fails()) {
-            return $this->error('invalid_publication_artifact_request', 'Provide a complete publication artifact request.', 422);
+            return $this->error('invalid_publication_artifact_request', 'Provide a complete publication artifact request.', 422,
+                ['fields' => array_keys($validator->failed())]);
         }
         $data = $validator->validated();
 
