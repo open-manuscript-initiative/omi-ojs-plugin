@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.1.0 — 2026-12-07
+
+- Fix native publication proof validation by using the PKP validator factory.
+- Allow read-only inspection and require explicit confirmation before transferring a proof.
+- Return a JSON conflict response after rolling back a stale transfer.
+- Verify EPUB 3 article proofs on OJS 3.5.0-4, -5 and -6, including duplicate-safe retries. EPUB support remains in Preview.
+
 ## 1.13.0.0 — 2026-11-28
 
 - Add signed read-only work-context lookup for profile translator/language-review statistics in Studio 1.0.0-rc.6.
