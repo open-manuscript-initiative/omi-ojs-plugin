@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0.0 — 2026-12-10
+
+- Store the complete planned issue as a PDF or HTML galley and return each article’s files to its own publication.
+- Open Studio HTML issue and article galleys in the browser after the usual OJS access checks.
+- Register the primary-language article XML as the native JATS source on confirmed transfer. Repeated transfers reuse the managed source and preserve independently uploaded XML.
+- Extend the compatibility matrix to OJS 3.5.0-7 with PHP 8.3 and 8.4.
+
 ## 1.13.1.0 — 2026-12-07
 
 - Fix native publication proof validation by using the PKP validator factory.
