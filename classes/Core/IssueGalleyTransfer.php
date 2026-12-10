@@ -8,54 +8,55 @@ use PKP\db\DAORegistry;
 use PKP\file\TemporaryFile;
 use PKP\file\TemporaryFileManager;
 
-final class IssuePdfTransfer
+final class IssueGalleyTransfer
 {
-    public static function handle(array $data): array
+    public static function handle(array $data, string $format): array
     {
         $issueId = (int)$data['issueId'];
         $journalId = (int)$data['contextId'];
         $locale = $data['locale'];
+        $html = $format === 'html';
         $artifact = null;
         if ($data['action'] === 'transfer') {
             try {
-                $artifact = PublicationArtifactDocument::validateTransfer('pdf-print', 'application/pdf',
+                $artifact = PublicationArtifactDocument::validateTransfer($html ? 'html' : 'pdf-print', $html ? 'text/html;charset=utf-8' : 'application/pdf',
                     $data['fileName'], $data['artifactBase64'], $data['build'], $data['manuscriptId']);
             } catch (\InvalidArgumentException $error) {
-                abort(422, $error->getMessage());
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(422, $error->getMessage());
             }
         }
 
         $newPath = null;
         $oldFileId = null;
         try {
-            $result = DB::transaction(function () use ($data, $issueId, $journalId, $locale, $artifact, &$newPath, &$oldFileId) {
+            $result = DB::transaction(function () use ($data, $issueId, $journalId, $locale, $artifact, $format, &$newPath, &$oldFileId) {
                 $issue = DB::table('issues')->where('issue_id', $issueId)->where('journal_id', $journalId)->lockForUpdate()->first();
                 if (!$issue || $issue->published) {
-                    abort(409, 'The planned issue is missing or already published.');
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(409, 'The planned issue is missing or already published.');
                 }
                 $manager = new IssueFileManager($issueId);
                 $dao = DAORegistry::getDAO('IssueGalleyDAO');
-                $key = 'omi-issue-pdf-' . $issueId . '-' . $locale;
+                $key = 'omi-issue-' . $format . '-' . $issueId . '-' . $locale;
                 $galley = $dao->getByPubId('publisher-id', $key, $issueId);
                 $digest = null;
                 if ($galley) {
                     if ($galley->getLocale() !== $locale) {
-                        abort(409, 'The existing issue PDF language changed.');
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(409, 'The existing issue galley language changed.');
                     }
                     $path = $manager->getFilesDir() . $manager->contentTypeToPath($galley->getContentType()) . '/' . $galley->getServerFileName();
                     $digest = is_readable($path) ? hash_file('sha256', $path) : false;
                     if (!$digest) {
-                        abort(409, 'The existing issue PDF cannot be verified.');
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(409, 'The existing issue galley cannot be verified.');
                     }
                 }
                 $state = hash('sha256', json_encode([$key, $galley?->getId(), $galley?->getFileId(), $digest]));
-                $target = ['protocol' => 'omi-issue-pdf/1', 'installationId' => $data['installationId'],
+                $target = ['protocol' => 'omi-issue-' . $format . '/1', 'installationId' => $data['installationId'],
                     'contextId' => $journalId, 'issueId' => $issueId, 'locale' => $locale, 'published' => false];
                 if (!$artifact) {
                     return $target + ['state' => $state];
                 }
                 if (!hash_equals($data['expectedState'], $state)) {
-                    abort(409, 'The issue PDF changed. Inspect it again.');
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(409, 'The issue galley changed. Inspect it again.');
                 }
                 if ($digest !== $artifact['sha256']) {
                     $tempManager = new TemporaryFileManager();
@@ -65,22 +66,22 @@ final class IssuePdfTransfer
                     }
                     $tempPath = tempnam($dir, 'omi');
                     if (!$tempPath) {
-                        throw new \RuntimeException('Could not allocate issue PDF.');
+                        throw new \RuntimeException('Could not allocate issue galley.');
                     }
                     try {
                         $temp = new TemporaryFile();
                         $temp->setServerFileName(basename($tempPath));
                         if (realpath($temp->getFilePath()) !== realpath($tempPath) ||
                             file_put_contents($tempPath, $artifact['bytes']) !== strlen($artifact['bytes'])) {
-                            throw new \RuntimeException('Could not stage issue PDF.');
+                            throw new \RuntimeException('Could not stage issue galley.');
                         }
-                        $temp->setFileType('application/pdf');
+                        $temp->setFileType($artifact['mediaType']);
                         $temp->setFileSize(strlen($artifact['bytes']));
                         $temp->setOriginalFileName($artifact['fileName']);
                         $temp->setDateUploaded(Core::getCurrentDate());
                         $file = $manager->fromTemporaryFile($temp);
                         if (!$file) {
-                            throw new \RuntimeException('Could not store issue PDF.');
+                            throw new \RuntimeException('Could not store issue galley.');
                         }
                         $newPath = $manager->getFilesDir() . $manager->contentTypeToPath($file->getContentType()) . '/' . $file->getServerFileName();
                         if ($galley) {
@@ -91,7 +92,7 @@ final class IssuePdfTransfer
                             $galley = $dao->newDataObject();
                             $galley->setIssueId($issueId);
                             $galley->setFileId($file->getId());
-                            $galley->setLabel('PDF');
+                            $galley->setLabel(strtoupper($format));
                             $galley->setLocale($locale);
                             $galley->setStoredPubId('publisher-id', $key);
                             $dao->insertObject($galley);

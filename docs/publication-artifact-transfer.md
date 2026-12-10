@@ -239,3 +239,17 @@ workflow token before any subsequent transfer.
 ## EPUB 3 article proofs (Preview)
 
 The optional `epub` format uses `application/epub+zip`, max 32 MiB, and requires PHP ZipArchive. The receiver applies the same bounded static EPUB archive validation as OMP (no active content, external resources, unsafe ZIP paths or unresolved links), independently verifies build provenance and requires the exact inspected installation and workflow token plus native edit permission. Studio must validate the exact bytes with its isolated EPUBCheck before transfer. Native OJS approval and publication remain separate. Whole-issue EPUB is a separate target, never a galley of one article. The [native acceptance run](https://github.com/open-manuscript-initiative/open-manuscript-studio/actions/runs/47820218413) verified article proof creation, duplicate-safe retries and stale-target rejection on OJS 3.5.0-4, -5 and -6.
+
+### Whole issue and article HTML reading files
+
+A journal editor can transfer the complete planned issue as HTML through
+`POST omi-integration/issue-html`. Inspection and confirmed transfer use the
+same destination and state checks as the issue PDF. The HTML has its own file,
+galley and per-language identity. The issue HTML limit is 8 MiB including
+embedded images. Each linked article uses the existing publication-artifact
+route with its original submission and publication IDs.
+
+Use the HTML galley link on the issue or current article to open the text as
+a top-level UTF-8 document. Native OJS access checks apply before either
+view. The document declares its source language so readers can choose their
+browser's translation command. Older article versions retain the OJS version notice.

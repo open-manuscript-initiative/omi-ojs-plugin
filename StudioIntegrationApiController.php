@@ -95,6 +95,9 @@ class StudioIntegrationApiController extends PKPBaseController
         Route::post('issue-pdf', $this->issuePdf(...))
             ->middleware(['has.user', self::roleAuthorizer([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN])])
             ->name('api.omiIntegration.issuePdf');
+        Route::post('issue-html', $this->issueHtml(...))
+            ->middleware(['has.user', self::roleAuthorizer([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN])])
+            ->name('api.omiIntegration.issueHtml');
         Route::post('issue-page-range', $this->issuePageRange(...))
             ->middleware(['has.user', self::roleAuthorizer([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN])])
             ->name('api.omiIntegration.issuePageRange');
@@ -107,6 +110,16 @@ class StudioIntegrationApiController extends PKPBaseController
 
 
     public function issuePdf(IlluminateRequest $input): JsonResponse
+    {
+        return $this->issueGalleyFile($input, 'pdf');
+    }
+
+    public function issueHtml(IlluminateRequest $input): JsonResponse
+    {
+        return $this->issueGalleyFile($input, 'html');
+    }
+
+    private function issueGalleyFile(IlluminateRequest $input, string $format): JsonResponse
     {
         $data = $input->validate([
             'action' => 'required|in:inspect,transfer',
@@ -128,12 +141,12 @@ class StudioIntegrationApiController extends PKPBaseController
             !$this->plugin->getEnabled($context->getId()) ||
             !$user->hasRole([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN], $context->getId()) ||
             !hash_equals($this->plugin->getInstallationId($context->getId(), $request), $data['installationId'])) {
-            abort(403, 'Journal-wide editorial access to the original installation is required.');
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'Journal-wide editorial access to the original installation is required.');
         }
         if (!in_array($data['locale'], $context->getSupportedSubmissionLocales(), true)) {
-            abort(422, 'Invalid issue PDF language.');
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(422, 'Invalid issue galley language.');
         }
-        return response()->json(\APP\plugins\generic\studioIntegration\classes\Core\IssuePdfTransfer::handle($data));
+        return response()->json(\APP\plugins\generic\studioIntegration\classes\Core\IssueGalleyTransfer::handle($data, $format));
     }
 
     /**
@@ -1074,6 +1087,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 'publication.provenance.verify',
                 'issue.pages.write',
                 'issue.pdf.write',
+                'issue.html.write',
                 'review.recommendations',
                 ...$this->reviewerRecommendationCapabilities($context),
             ],

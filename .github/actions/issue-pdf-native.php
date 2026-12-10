@@ -1,7 +1,7 @@
 <?php
 // Called only by the disposable native OJS matrix after the PKP bootstrap.
 use APP\file\IssueFileManager;
-use APP\plugins\generic\studioIntegration\classes\Core\IssuePdfTransfer;
+use APP\plugins\generic\studioIntegration\classes\Core\IssueGalleyTransfer;
 use Illuminate\Support\Facades\DB;
 use PKP\db\DAORegistry;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -15,13 +15,13 @@ try {
         'installationId' => 'fixture', 'locale' => 'en', 'manuscriptId' => 'manuscript-1'];
     $send = function (string $content, string $state) use ($target) {
         $bytes = "%PDF-1.7\n" . $content . "\n%%EOF";
-        return IssuePdfTransfer::handle(array_merge($target, ['action' => 'transfer', 'expectedState' => $state,
+        return IssueGalleyTransfer::handle(array_merge($target, ['action' => 'transfer', 'expectedState' => $state,
             'fileName' => 'issue.pdf', 'artifactBase64' => base64_encode($bytes), 'confirmed' => true,
-            'build' => buildManifest('pdf-print', 'application/pdf', 'issue.pdf', $bytes)]));
+            'build' => buildManifest('pdf-print', 'application/pdf', 'issue.pdf', $bytes)]), 'pdf');
     };
-    $initial = IssuePdfTransfer::handle($target)['state'];
+    $initial = IssueGalleyTransfer::handle($target, 'pdf')['state'];
     $first = $send('full issue', $initial);
-    $current = IssuePdfTransfer::handle($target)['state'];
+    $current = IssueGalleyTransfer::handle($target, 'pdf')['state'];
     $repeat = $send('full issue', $current);
     $updated = $send('updated issue', $current);
     $galleys = DAORegistry::getDAO('IssueGalleyDAO')->getByIssueId($issue);
@@ -37,9 +37,20 @@ try {
     } catch (HttpExceptionInterface $error) {
         if ($error->getStatusCode() !== 409) throw $error;
     }
+    $html = '<!doctype html><html lang="hu"><head><meta charset="utf-8"><title>Lapszám</title></head><body><h1>Lapszám</h1><p>Olvasható szöveg.</p></body></html>';
+    $inspectHtml = IssueGalleyTransfer::handle($target, 'html');
+    $htmlReceipt = IssueGalleyTransfer::handle(array_merge($target, ['action' => 'transfer', 'expectedState' => $inspectHtml['state'],
+        'fileName' => 'issue.html', 'artifactBase64' => base64_encode($html), 'confirmed' => true,
+        'build' => buildManifest('html', 'text/html;charset=utf-8', 'issue.html', $html)]), 'html');
+    $galleys = DAORegistry::getDAO('IssueGalleyDAO')->getByIssueId($issue);
+    $htmlGalley = $galleys[$htmlReceipt['issueGalleyId']];
+    if (count($galleys) !== 2 || $htmlGalley->getFileType() !== 'text/html' ||
+        $htmlGalley->getId() === $galley->getId() || $htmlReceipt['sha256'] !== hash('sha256', $html)) {
+        throw new RuntimeException('Issue HTML and PDF must be independent native galleys.');
+    }
     DB::table('issues')->where('issue_id', $issue)->update(['published' => 1]);
     try {
-        IssuePdfTransfer::handle($target);
+        IssueGalleyTransfer::handle($target, 'pdf');
         throw new RuntimeException('Published issue accepted.');
     } catch (HttpExceptionInterface $error) {
         if ($error->getStatusCode() !== 409) throw $error;
