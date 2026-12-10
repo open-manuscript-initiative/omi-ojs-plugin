@@ -24,11 +24,12 @@ namespace PKP\validation {
 }
 namespace PKP\core { class PKPBaseController {} }
 namespace PKP\security { class Role { const ROLE_ID_MANAGER = 16; const ROLE_ID_SITE_ADMIN = 1; const ROLE_ID_SUB_EDITOR = 17; const ROLE_ID_ASSISTANT = 4097; } }
-namespace PKP\submissionFile { class SubmissionFile { const SUBMISSION_FILE_PROOF = 10; } }
+namespace PKP\submissionFile { class SubmissionFile { const SUBMISSION_FILE_PROOF = 10; const SUBMISSION_FILE_JATS = 30; } }
+namespace PKP\submission { class Genre { const GENRE_CATEGORY_DOCUMENT = 1; } }
 namespace APP\submission { class Submission { const STATUS_QUEUED = 1; const STATUS_SCHEDULED = 5; } }
 namespace APP\core {
     class Application {
-        const ASSOC_TYPE_REPRESENTATION = 521;
+        const ASSOC_TYPE_REPRESENTATION = 521; const ASSOC_TYPE_PUBLICATION = 522;
         public static function get() { return new self(); }
         public function getRequest() { return new \RequestContext(); }
     }
@@ -133,6 +134,7 @@ namespace {
     }
     class Genre extends Record {
         public function __construct() { parent::__construct(['id' => 2]); }
+        public function getCategory() { return \PKP\submission\Genre::GENRE_CATEGORY_DOCUMENT; }
         public function getDependent() { return false; }
         public function getSupplementary() { return false; }
         public function getLocalizedName() { return 'Article'; }
@@ -150,6 +152,21 @@ namespace {
     class Repository {
         public function __construct(private string $table) {}
         public function get($id, $submissionId = null) { return State::$rows[$this->table][$id] ?? null; }
+        public function getCollector() {
+            return new class(State::$rows[$this->table]) {
+                public function __construct(private array $rows) {}
+                private function matching($key, $values) {
+                    $this->rows = array_filter($this->rows, fn($row) => in_array($row->getData($key), $values, true));
+                    return $this;
+                }
+                public function filterBySubmissionIds($ids) { return $this->matching('submissionId', $ids); }
+                public function filterByFileStages($stages) { return $this->matching('fileStage', $stages); }
+                public function filterByAssoc($type, $ids) { return $this->matching('assocType', [$type])->matching('assocId', $ids); }
+                public function getMany() { return $this; }
+                public function count() { return count($this->rows); }
+                public function first() { return reset($this->rows) ?: null; }
+            };
+        }
         public function getByUrlPath($path, $publication) {
             foreach (State::$rows['galleys'] as $galley) {
                 if (
@@ -458,6 +475,34 @@ namespace {
         'expectedIssueId' => 41, 'expectedInstallationId' => 'test-installation',
         'expectedWorkflowToken' => $target->data['workflowToken'],
     ]);
+    check($target->data['nativeJats'] === ['locale' => 'hu', 'genreIds' => [2]], 'Missing primary-language JATS capability');
+    $nativeXml = str_replace('<article dtd-version', '<article xml:lang="hu" dtd-version', $jats);
+    $makeNative = fn($xml) => array_merge($issueBody, bodyFor('jats', $xml, 'article.jats.xml', 'application/xml'), ['nativeJats' => true]);
+    $native = $makeNative($nativeXml);
+    check($send($makeNative(str_replace('xml:lang="hu"', 'xml:lang="en"', $nativeXml)))->status === 422, 'Native XML language mismatch accepted');
+    $galleyOnly = $native;
+    unset($galleyOnly['nativeJats']);
+    $galleyReceipt = $send($galleyOnly)->data;
+    $backfill = $send($native)->data;
+    $id = $backfill['nativeJatsFileId'];
+    check($id !== $galleyReceipt['submissionFileId'] && $backfill['galleyId'] === $galleyReceipt['galleyId'], 'Backfill lost the existing galley');
+    $source = State::$rows['proofs'][$id];
+    check($source->getData('assocId') === 13 && $source->getData('submissionId') === 12 &&
+        $source->getData('assocType') === \APP\core\Application::ASSOC_TYPE_PUBLICATION &&
+        $source->getData('fileStage') === \PKP\submissionFile\SubmissionFile::SUBMISSION_FILE_JATS &&
+        State::$files[$source->getData('fileId')]['bytes'] === $nativeXml, 'Wrong native publication or JATS bytes');
+    check($send($native)->data['nativeJatsFileId'] === $id && count(State::$rows['proofs']) === 2, 'Duplicate JATS source on retry');
+    $replacement = str_replace('Szöveg', 'Javított szöveg', $nativeXml);
+    $changed = $send($makeNative($replacement))->data;
+    check($changed['nativeJatsFileId'] === $id && $changed['submissionFileId'] !== $backfill['submissionFileId'] &&
+        $source->getData('sourceSubmissionFileId') === $changed['submissionFileId'] &&
+        State::$files[$source->getData('fileId')]['bytes'] === $replacement, 'Managed JATS replacement lost its identity or bytes');
+    $source->data['sourceSubmissionFileId'] = null;
+    $before = serialize([State::$files, State::$rows]);
+    check($send($native)->status === 409 && serialize([State::$files, State::$rows]) === $before, 'Independent JATS source overwritten');
+    State::$canEdit = false;
+    check(!isset($send($issueInspect)->data['nativeJats']) && $send($native)->status === 403, 'Native edit permission was ignored');
+    $scheduled();
     $result = $send($issueBody);
     check($result->status === 200 && $result->data['issueId'] === 41 && $result->data['published'] === false,
         'Scheduled issue transfer failed');

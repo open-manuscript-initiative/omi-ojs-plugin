@@ -378,6 +378,7 @@ class StudioIntegrationApiController extends PKPBaseController
             'artifactBase64' => 'required_if:action,transfer|string|max:90000000',
             'build' => 'required_if:action,transfer|array',
             'expectedWorkflowToken' => 'sometimes|string|size:64',
+            'nativeJats' => 'sometimes|boolean',
             'expectedIssueId' => 'sometimes|integer|min:1',
             'expectedInstallationId' => 'required_with:expectedIssueId|string|max:255',
             'confirmed' => 'exclude_unless:action,transfer|required|accepted',
@@ -417,7 +418,11 @@ class StudioIntegrationApiController extends PKPBaseController
             return $this->error('issue_target_required', 'An exact publication ID and an inspected workflow token are required for issue transfer.', 422);
         }
         $submissionId = (int)$data['submissionId'];
-        $authorize = function () use ($context, $user, $submissionId, $data, $expectedIssueId) {
+        $nativeJats = !empty($data['nativeJats']);
+        if ($nativeJats && ($expectedIssueId === null || ($data['format'] ?? '') !== 'jats' || $data['action'] !== 'transfer')) {
+            return $this->error('invalid_native_jats', 'Native JATS requires a confirmed article in an inspected planned issue.', 422);
+        }
+        $authorize = function () use ($context, $user, $submissionId, $data, $expectedIssueId, $nativeJats) {
             $submission = Repo::submission()->get($submissionId);
             if (!$submission || (int)$submission->getData('contextId') !== (int)$context->getId()) {
                 throw new HttpResponseException($this->error('proof_target_missing', 'Submission not found.', 404));
@@ -463,6 +468,10 @@ class StudioIntegrationApiController extends PKPBaseController
             if (($data['format'] ?? '') === 'epub' && !Repo::submission()->canEditPublication($submissionId, $user->getId())) {
                 throw new HttpResponseException($this->error('proof_target_forbidden', 'Native publication edit permission required.', 403));
             }
+            if ($nativeJats && ($data['locale'] !== $submission->getData('locale') ||
+                !Repo::submission()->canEditPublication($submissionId, $user->getId()))) {
+                throw new HttpResponseException($this->error('native_jats_forbidden', 'The native JATS source requires the publication editor and the primary article language.', 403));
+            }
             return [$submission, $publication];
         };
 
@@ -472,9 +481,13 @@ class StudioIntegrationApiController extends PKPBaseController
         $htmlAvailable = $reader && $reader->getEnabled($context->getId());
 
         $genres = [];
+        $documentGenres = [];
         $enabled = DAORegistry::getDAO('GenreDAO')->getEnabledByContextId($context->getId());
         while ($genre = $enabled->next()) {
             if (!$genre->getDependent() && !$genre->getSupplementary()) {
+                if ($expectedIssueId !== null && (int)$genre->getCategory() === \PKP\submission\Genre::GENRE_CATEGORY_DOCUMENT) {
+                    $documentGenres[] = (int)$genre->getId();
+                }
                 $genres[] = [
                     'id' => (int)$genre->getId(),
                     'label' => $genre->getLocalizedName(),
@@ -494,6 +507,9 @@ class StudioIntegrationApiController extends PKPBaseController
                 'contextId' => (int)$context->getId(),
                 'locales' => $locales,
                 'genres' => $genres,
+                ...($expectedIssueId !== null && Repo::submission()->canEditPublication($submissionId, $user->getId()) ? [
+                    'nativeJats' => ['locale' => $submission->getData('locale'), 'genreIds' => $documentGenres],
+                ] : []),
                 'formats' => PublicationArtifactDocument::formats((bool)$htmlAvailable),
                 'provenance' => [
                     'required' => true,
@@ -516,6 +532,9 @@ class StudioIntegrationApiController extends PKPBaseController
                 422
             );
         }
+        if ($nativeJats && !in_array((int)$data['genreId'], $documentGenres, true)) {
+            return $this->error('native_jats_genre', 'Choose a document component for the article JATS source.', 422);
+        }
         if ($data['format'] === 'html' && !$htmlAvailable) {
             return $this->error(
                 'html_reader_required',
@@ -531,7 +550,8 @@ class StudioIntegrationApiController extends PKPBaseController
                 (string)$data['fileName'],
                 (string)$data['artifactBase64'],
                 (array)$data['build'],
-                (string)$data['manuscriptId']
+                (string)$data['manuscriptId'],
+                $nativeJats ? $data['locale'] : null
             );
         } catch (\InvalidArgumentException $e) {
             return $this->error('invalid_publication_artifact', $e->getMessage(), 422);
@@ -576,6 +596,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 $user,
                 $artifact,
                 &$used,
+                $nativeJats,
                 $expectedIssueId
             ) {
                 if ($expectedIssueId !== null) {
@@ -599,13 +620,31 @@ class StudioIntegrationApiController extends PKPBaseController
                     )
                     : null;
 
+                $source = null;
+                if ($nativeJats) {
+                    $sources = Repo::submissionFile()->getCollector()
+                        ->filterBySubmissionIds([$submissionId])
+                        ->filterByFileStages([SubmissionFile::SUBMISSION_FILE_JATS])
+                        ->filterByAssoc(Application::ASSOC_TYPE_PUBLICATION, [(int)$publication->getId()])
+                        ->getMany();
+                    $source = $sources->first();
+                    if ($sources->count() > 1 || ($source && (!$existingFile ||
+                        (int)$source->getData('sourceSubmissionFileId') !== (int)$existingFile->getId() ||
+                        (int)$source->getData('fileId') !== (int)$existingFile->getData('fileId')))) {
+                        throw new HttpResponseException($this->error('native_jats_conflict', 'This publication has an independently edited JATS source. Review it in OJS before replacing it.', 409));
+                    }
+                }
+
                 if (
                     $existingFile &&
-                    $existingFile->getData('name', $data['locale']) === $storedName
+                    $existingFile->getData('name', $data['locale']) === $storedName &&
+                    (!$nativeJats || (int)$existingFile->getData('genreId') === (int)$data['genreId'])
                 ) {
                     return [
                         'galleyId' => (int)$galley->getId(),
                         'submissionFileId' => (int)$existingFile->getId(),
+                        ...($nativeJats ? ['nativeJatsFileId' => $source ? (int)$source->getId() :
+                            $this->saveNativeJats($existingFile, $publication, $submission, $context, null)] : []),
                         'unchanged' => true,
                     ];
                 }
@@ -661,6 +700,9 @@ class StudioIntegrationApiController extends PKPBaseController
                 return [
                     'galleyId' => (int)$galley->getId(),
                     'submissionFileId' => $submissionFileId,
+                    ...($nativeJats ? ['nativeJatsFileId' => $this->saveNativeJats(
+                        Repo::submissionFile()->get($submissionFileId, $submissionId), $publication, $submission, $context, $source
+                    )] : []),
                     'unchanged' => false,
                 ];
             });
@@ -687,6 +729,32 @@ class StudioIntegrationApiController extends PKPBaseController
                 app()->get('file')->delete($fileId);
             }
         }
+    }
+
+    /** PKP shares a stored file between stages and tracks each submission-file record separately. */
+    private function saveNativeJats($proof, $publication, $submission, $context, $source): int
+    {
+        $params = [
+            'fileStage' => SubmissionFile::SUBMISSION_FILE_JATS,
+            'assocType' => Application::ASSOC_TYPE_PUBLICATION,
+            'assocId' => (int)$publication->getId(),
+            'sourceSubmissionFileId' => (int)$proof->getId(),
+        ];
+        if (!$source) {
+            $params['uploaderUserId'] = $proof->getData('uploaderUserId');
+        }
+        foreach (['fileId', 'submissionId', 'genreId', 'name'] as $key) {
+            $params[$key] = $proof->getData($key);
+        }
+        $repo = Repo::submissionFile();
+        if ($repo->validate($source, $params, $context->getSupportedSubmissionMetadataLocales(), $submission->getData('locale'))) {
+            throw new HttpResponseException($this->error('invalid_native_jats', 'OJS rejected the native JATS file.', 422));
+        }
+        if ($source) {
+            $repo->edit($source, $params);
+            return (int)$source->getId();
+        }
+        return $repo->add($repo->newDataObject($params));
     }
 
     /** Native OJS API-token authorization; the shared integration secret is not an editor credential. */

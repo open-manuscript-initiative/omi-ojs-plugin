@@ -153,6 +153,21 @@ already have produced a validated JATS build. OJS additionally checks that:
 The verified provenance binds the transferred XML bytes to the Studio build that
 passed its release gates.
 
+For a planned issue, inspection advertises `nativeJats.locale` and the eligible
+main-document `genreIds` to an editor who may modify the publication. Studio
+preselects JATS for each eligible article in its primary language. After the
+editor confirms the transfer, `nativeJats: true` stores the same XML as both
+the article's XML galley proof and the publication's native JATS submission
+file. The receipt includes `galleyId`, `submissionFileId`, and
+`nativeJatsFileId`. Each article has its own XML and publication identity.
+
+A retry reuses the linked source. An updated file replaces the Studio-managed
+source for the same publication. An independently supplied native source
+returns HTTP 409 and the editor can review it in OJS. The transfer leaves
+publication to the journal. OAI harvesting depends on the journal's published
+galleys and OAI JATS configuration. XML with package-local image dependencies
+requires the separate JATS package workflow.
+
 ### PDF
 
 PDF transfer checks the PDF signature and end-of-file marker in addition to
