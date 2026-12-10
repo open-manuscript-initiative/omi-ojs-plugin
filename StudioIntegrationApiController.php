@@ -11,6 +11,7 @@ use APP\plugins\generic\studioIntegration\classes\Middleware\EnsureCompleteInsta
 use APP\plugins\generic\studioIntegration\classes\Core\LaunchToken;
 use APP\plugins\generic\studioIntegration\classes\Core\WorkflowSnapshot;
 use APP\plugins\generic\studioIntegration\classes\Core\MetadataReconciliation;
+use APP\plugins\generic\studioIntegration\classes\Core\JatsArticleImages;
 use PKP\observers\events\MetadataChanged;
 use APP\plugins\generic\studioIntegration\classes\Core\HtmlGalleyDocument;
 use APP\plugins\generic\studioIntegration\classes\Core\PublicationArtifactDocument;
@@ -379,6 +380,12 @@ class StudioIntegrationApiController extends PKPBaseController
             'build' => 'required_if:action,transfer|array',
             'expectedWorkflowToken' => 'sometimes|string|size:64',
             'nativeJats' => 'sometimes|boolean',
+            'jatsImages' => 'sometimes|array|min:1|max:100',
+            'jatsImages.*' => 'required|array:sha256,fileName,mediaType,contentBase64',
+            'jatsImages.*.sha256' => 'required|string|size:64',
+            'jatsImages.*.mediaType' => 'required|string',
+            'jatsImages.*.fileName' => 'required|string|max:180',
+            'jatsImages.*.contentBase64' => 'required|string|max:33554432',
             'expectedIssueId' => 'sometimes|integer|min:1',
             'expectedInstallationId' => 'required_with:expectedIssueId|string|max:255',
             'confirmed' => 'exclude_unless:action,transfer|required|accepted',
@@ -419,6 +426,9 @@ class StudioIntegrationApiController extends PKPBaseController
         }
         $submissionId = (int)$data['submissionId'];
         $nativeJats = !empty($data['nativeJats']);
+        if (isset($data['jatsImages']) && !$nativeJats) {
+            return $this->error('invalid_jats_images', 'Images require a confirmed native article JATS transfer.', 422);
+        }
         if ($nativeJats && ($expectedIssueId === null || ($data['format'] ?? '') !== 'jats' || $data['action'] !== 'transfer')) {
             return $this->error('invalid_native_jats', 'Native JATS requires a confirmed article in an inspected planned issue.', 422);
         }
@@ -508,7 +518,8 @@ class StudioIntegrationApiController extends PKPBaseController
                 'locales' => $locales,
                 'genres' => $genres,
                 ...($expectedIssueId !== null && Repo::submission()->canEditPublication($submissionId, $user->getId()) ? [
-                    'nativeJats' => ['locale' => $submission->getData('locale'), 'genreIds' => $documentGenres],
+                    'nativeJats' => ['locale' => $submission->getData('locale'), 'genreIds' => $documentGenres,
+                        'imageUrlTemplate' => JatsArticleImages::urlTemplate($request, $context, $submissionId, (int)$publication->getId())],
                 ] : []),
                 'formats' => PublicationArtifactDocument::formats((bool)$htmlAvailable),
                 'provenance' => [
@@ -553,6 +564,8 @@ class StudioIntegrationApiController extends PKPBaseController
                 (string)$data['manuscriptId'],
                 $nativeJats ? $data['locale'] : null
             );
+            $images = $nativeJats ? JatsArticleImages::verify($artifact['bytes'], $data['jatsImages'] ?? [],
+                JatsArticleImages::urlTemplate($request, $context, $submissionId, (int)$publication->getId())) : [];
         } catch (\InvalidArgumentException $e) {
             return $this->error('invalid_publication_artifact', $e->getMessage(), 422);
         }
@@ -572,6 +585,7 @@ class StudioIntegrationApiController extends PKPBaseController
         }
 
         $fileId = null;
+        $imageFileIds = [];
         $used = false;
         try {
             $bytes = $artifact['bytes'];
@@ -585,7 +599,11 @@ class StudioIntegrationApiController extends PKPBaseController
                 $dir . '/' . bin2hex(random_bytes(16)) . '.' . $artifact['extension']
             );
 
+            foreach ($images as $digest => $image) {
+                $imageFileIds[$digest] = JatsArticleImages::stage($image, $dir);
+            }
             $receipt = DB::transaction(function () use (
+                $images, $imageFileIds,
                 $authorize,
                 $submissionId,
                 $data,
@@ -645,6 +663,8 @@ class StudioIntegrationApiController extends PKPBaseController
                         'submissionFileId' => (int)$existingFile->getId(),
                         ...($nativeJats ? ['nativeJatsFileId' => $source ? (int)$source->getId() :
                             $this->saveNativeJats($existingFile, $publication, $submission, $context, null)] : []),
+                        ...($images ? ['jatsImageDigests' => JatsArticleImages::confirm($images, $submissionId,
+                            (int)$existingFile->getId(), $data['locale'])] : []),
                         'unchanged' => true,
                     ];
                 }
@@ -695,11 +715,13 @@ class StudioIntegrationApiController extends PKPBaseController
                     'label' => $artifact['label'],
                     'isApproved' => false,
                 ]);
+                if ($images) JatsArticleImages::attach($images, $imageFileIds, $submissionFileId, $params, $context, $data['locale']);
                 $used = true;
 
                 return [
                     'galleyId' => (int)$galley->getId(),
                     'submissionFileId' => $submissionFileId,
+                    ...($images ? ['jatsImageDigests' => JatsArticleImages::confirm($images, $submissionId, $submissionFileId, $data['locale'])] : []),
                     ...($nativeJats ? ['nativeJatsFileId' => $this->saveNativeJats(
                         Repo::submissionFile()->get($submissionFileId, $submissionId), $publication, $submission, $context, $source
                     )] : []),
@@ -725,6 +747,7 @@ class StudioIntegrationApiController extends PKPBaseController
             throw $e;
         } finally {
             fclose($temporary);
+            if (!$used) foreach ($imageFileIds as $imageFileId) app()->get('file')->delete($imageFileId);
             if ($fileId !== null && !$used) {
                 app()->get('file')->delete($fileId);
             }

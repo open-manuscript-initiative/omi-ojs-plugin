@@ -2,6 +2,9 @@
 namespace APP\plugins\generic\studioIntegration;
 
 use APP\handler\Handler;
+use APP\facades\Repo;
+use APP\submission\Submission;
+use APP\plugins\generic\studioIntegration\classes\Core\JatsArticleImages;
 use PKP\core\JSONMessage;
 
 class StudioIntegrationApiHandler extends Handler
@@ -18,6 +21,29 @@ class StudioIntegrationApiHandler extends Handler
         // resolveLaunchMode(), createLaunchUrl(), and createReviewerLaunchUrl().
         // Keeping both gates caused valid editorial users to be rejected by
         // PKPHandler before launch() could perform the authoritative checks.
+    }
+
+    /** Defer the actual binary response, including subscriptions and embargo checks, to OJS. */
+    public function jatsImage(array $args, $request)
+    {
+        if (count($args) !== 3 || !ctype_digit($args[0]) || !ctype_digit($args[1]) || !preg_match('/^[a-f0-9]{64}$/D', $args[2])) abort(404);
+        [$submissionId, $publicationId, $digest] = $args;
+        $context = $request->getContext();
+        $submission = $context ? Repo::submission()->get((int)$submissionId, $context->getId()) : null;
+        $publication = $submission ? Repo::publication()->get((int)$publicationId, (int)$submissionId) : null;
+        if (!$publication || (int)$submission->getData('contextId') !== (int)$context->getId() ||
+            (int)$publication->getData('submissionId') !== (int)$submissionId) abort(404);
+        if (($publication->getData('status') != Submission::STATUS_PUBLISHED || $submission->getData('status') != Submission::STATUS_PUBLISHED) &&
+            (!$request->getUser() || !Repo::submission()->canPreview($request->getUser(), $submission))) abort(404);
+        foreach ($publication->getData('galleys') as $galley) {
+            if (!str_starts_with((string)$galley->getData('urlPath'), 'omi-jats-') || !$galley->getData('submissionFileId')) continue;
+            $files = JatsArticleImages::attached((int)$submissionId, (int)$galley->getData('submissionFileId'), $submission->getData('locale'));
+            if (isset($files[$digest])) {
+                return $request->redirect(null, 'article', 'download', [$submission->getBestId(), 'version',
+                    (string)$publicationId, $galley->getBestGalleyId(), (string)$files[$digest]->getId()]);
+            }
+        }
+        abort(404);
     }
 
     public function launch(array $args, $request)
