@@ -58,11 +58,81 @@ class StudioIntegrationPlugin extends GenericPlugin
         if ($success && $this->getEnabled($mainContextId)) {
             Hook::add('TemplateManager::display', $this->displayTemplateHook(...));
             Hook::add('TemplateManager::fetch', $this->issueLauncherTemplateHook(...));
+            Hook::add('IssueHandler::view::galley', $this->viewIssueHtml(...));
+            Hook::add('IssueHandler::download', $this->downloadIssueHtml(...));
+            Hook::add('ArticleHandler::view::galley', $this->viewArticleHtml(...));
             Hook::add('LoadHandler', $this->loadApiHandler(...));
             Hook::add('APIHandler::endpoints::plugin', $this->registerApiController(...));
         }
         return $success;
     }
+
+    /** OJS invokes these hooks after its native galley access checks. */
+    public function viewIssueHtml(string $hook, array $args): bool
+    {
+        [$request, $issue, $galley] = $args;
+        return $this->serveIssueHtml($request, $issue, $galley, true);
+    }
+
+    public function downloadIssueHtml(string $hook, array $args): bool
+    {
+        [$issue, $galley] = $args;
+        $request = Application::get()->getRequest();
+        return $this->serveIssueHtml($request, $issue, $galley, (bool)$request->getUserVar('inline'));
+    }
+
+    private function serveIssueHtml($request, $issue, $galley, bool $inline): bool
+    {
+        if ($galley->getFileType() !== 'text/html' ||
+            $galley->getStoredPubId('publisher-id') !== 'omi-issue-html-' . $issue->getId() . '-' . $galley->getLocale()) {
+            return false;
+        }
+        $manager = new \APP\file\IssueFileManager($issue->getId());
+        $path = $manager->getFilesDir() . $manager->contentTypeToPath($galley->getContentType()) . '/' . basename($galley->getServerFileName());
+        if (!is_file($path) || filesize($path) > 8 * 1024 * 1024 || ($html = file_get_contents($path)) === false) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(404);
+        }
+        $this->sendReadingHtml($html, $inline);
+        event(new \APP\observers\events\UsageEvent(Application::ASSOC_TYPE_ISSUE_GALLEY, $request->getContext(), null, null, null, $issue, $galley));
+        return true;
+    }
+
+    public function viewArticleHtml(string $hook, array $args): bool
+    {
+        [$request, $issue, $galley, $article, $publication] = $args;
+        if (!$galley || $galley->getFileType() !== 'text/html' ||
+            !preg_match('/^omi-html-[a-f0-9]{40}$/D', (string)$galley->getData('urlPath')) ||
+            (int)$galley->getData('publicationId') !== (int)$publication->getId()) {
+            return false;
+        }
+        // Preserve the native version notice and link for superseded publications.
+        if ((int)$publication->getId() !== (int)$article->getData('currentPublicationId')) {
+            return false;
+        }
+        $file = $galley->getFile();
+        if (!$file || (int)$file->getData('submissionId') !== (int)$article->getId()) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(404);
+        }
+        $fs = app()->get('file')->fs;
+        $path = $file->getData('path');
+        if (!$fs->fileExists($path) || $fs->fileSize($path) > 8 * 1024 * 1024) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(404);
+        }
+        $this->sendReadingHtml($fs->read($path), true);
+        event(new \APP\observers\events\UsageEvent(Application::ASSOC_TYPE_SUBMISSION_FILE, $request->getContext(), $article, $galley, $file, $issue));
+        return true;
+    }
+
+    private function sendReadingHtml(string $html, bool $inline): void
+    {
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment; filename="issue.html"'));
+        header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'");
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store');
+        echo $html;
+    }
+
 
     public function getDisplayName(): string
     {

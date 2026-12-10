@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+php "$(dirname "$0")/../../tests/html-reading-view.php"
+
 php <<'PHP'
 <?php
 
@@ -145,6 +147,8 @@ if (!$passed || $result->getStatusCode() !== 200) {
     throw new RuntimeException('Native registry/container middleware resolution rejected the complete plugin');
 }
 echo "Native PKP route middleware inspection and installation guard passed.\n";
+
+require $plugin->getPluginPath() . '/.github/actions/issue-pdf-native.php';
 
 echo "OJS discovered the plugin and loaded its integration classes successfully.\n";
 PHP

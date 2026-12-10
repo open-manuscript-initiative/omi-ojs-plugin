@@ -153,6 +153,21 @@ already have produced a validated JATS build. OJS additionally checks that:
 The verified provenance binds the transferred XML bytes to the Studio build that
 passed its release gates.
 
+For a planned issue, inspection advertises `nativeJats.locale` and the eligible
+main-document `genreIds` to an editor who may modify the publication. Studio
+preselects JATS for each eligible article in its primary language. After the
+editor confirms the transfer, `nativeJats: true` stores the same XML as both
+the article's XML galley proof and the publication's native JATS submission
+file. The receipt includes `galleyId`, `submissionFileId`, and
+`nativeJatsFileId`. Each article has its own XML and publication identity.
+
+A retry reuses the linked source. An updated file replaces the Studio-managed
+source for the same publication. An independently supplied native source
+returns HTTP 409 and the editor can review it in OJS. The transfer leaves
+publication to the journal. OAI harvesting depends on the journal's published
+galleys and OAI JATS configuration. XML with package-local image dependencies
+requires the separate JATS package workflow.
+
 ### PDF
 
 PDF transfer checks the PDF signature and end-of-file marker in addition to
@@ -239,3 +254,17 @@ workflow token before any subsequent transfer.
 ## EPUB 3 article proofs (Preview)
 
 The optional `epub` format uses `application/epub+zip`, max 32 MiB, and requires PHP ZipArchive. The receiver applies the same bounded static EPUB archive validation as OMP (no active content, external resources, unsafe ZIP paths or unresolved links), independently verifies build provenance and requires the exact inspected installation and workflow token plus native edit permission. Studio must validate the exact bytes with its isolated EPUBCheck before transfer. Native OJS approval and publication remain separate. Whole-issue EPUB is a separate target, never a galley of one article. The [native acceptance run](https://github.com/open-manuscript-initiative/open-manuscript-studio/actions/runs/47820218413) verified article proof creation, duplicate-safe retries and stale-target rejection on OJS 3.5.0-4, -5 and -6.
+
+### Whole issue and article HTML reading files
+
+A journal editor can transfer the complete planned issue as HTML through
+`POST omi-integration/issue-html`. Inspection and confirmed transfer use the
+same destination and state checks as the issue PDF. The HTML has its own file,
+galley and per-language identity. The issue HTML limit is 8 MiB including
+embedded images. Each linked article uses the existing publication-artifact
+route with its original submission and publication IDs.
+
+Use the HTML galley link on the issue or current article to open the text as
+a top-level UTF-8 document. Native OJS access checks apply before either
+view. The document declares its source language so readers can choose their
+browser's translation command. Older article versions retain the OJS version notice.

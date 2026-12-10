@@ -88,7 +88,8 @@ final class PublicationArtifactDocument
         string $fileName,
         string $artifactBase64,
         array $build,
-        string $manuscriptId
+        string $manuscriptId,
+        ?string $nativeJatsLocale = null
     ): array {
         $definition = self::definition($format);
         $normalizedMediaType = self::normalizeMediaType($mediaType);
@@ -121,7 +122,7 @@ final class PublicationArtifactDocument
             );
         }
 
-        self::validateArtifactBytes($format, $bytes);
+        self::validateArtifactBytes($format, $bytes, $nativeJatsLocale);
         $sha256 = hash('sha256', $bytes);
         $buildId = self::validateBuildManifest(
             $build,
@@ -151,7 +152,7 @@ final class PublicationArtifactDocument
             . '-' . substr(hash('sha256', $manuscriptId . ':' . $locale . ':' . $format), 0, 40);
     }
 
-    private static function validateArtifactBytes(string $format, string $bytes): void
+    private static function validateArtifactBytes(string $format, string $bytes, ?string $nativeJatsLocale): void
     {
         if ($format === 'html') {
             HtmlGalleyDocument::validate($bytes);
@@ -164,7 +165,7 @@ final class PublicationArtifactDocument
         }
 
         if ($format === 'jats') {
-            self::validateJats($bytes);
+            self::validateJats($bytes, $nativeJatsLocale);
             return;
         }
 
@@ -327,7 +328,7 @@ final class PublicationArtifactDocument
         }
     }
 
-    private static function validateJats(string $xml): void
+    private static function validateJats(string $xml, ?string $nativeLocale): void
     {
         if (preg_match('/<!ENTITY\b/i', $xml)) {
             throw new InvalidArgumentException('JATS entity declarations are not accepted.');
@@ -358,6 +359,10 @@ final class PublicationArtifactDocument
                 trim((string)$root->getAttribute('dtd-version')) !== '1.4'
             ) {
                 throw new InvalidArgumentException('JATS 1.4 article XML is required.');
+            }
+            if ($nativeLocale !== null && strcasecmp(str_replace('_', '-', $nativeLocale),
+                str_replace('_', '-', $root->getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang'))) !== 0) {
+                throw new InvalidArgumentException('The article XML language must match the native JATS source language.');
             }
         } finally {
             libxml_clear_errors();
