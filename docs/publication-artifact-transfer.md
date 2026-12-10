@@ -165,8 +165,19 @@ A retry reuses the linked source. An updated file replaces the Studio-managed
 source for the same publication. An independently supplied native source
 returns HTTP 409 and the editor can review it in OJS. The transfer leaves
 publication to the journal. OAI harvesting depends on the journal's published
-galleys and OAI JATS configuration. XML with package-local image dependencies
-requires the separate JATS package workflow.
+galleys and OAI JATS configuration. For an illustrated planned article, inspection returns an `imageUrlTemplate`
+scoped to the submission and publication. Studio places the digest of each
+local image in that URL before validating the XML. The confirmed request
+carries the image bytes and their original filenames in `jatsImages`. OJS
+checks each digest, detected image type and XML reference and attaches the
+images to the article’s current XML proof. The receipt includes
+`jatsImageDigests` after readback. A retry of the same XML reuses the active
+proof. A revision switches the galley and native JATS source together.
+Image URLs resolve through the native OJS article download and its normal
+access controls. An earlier image URL ceases to resolve when its digest is no
+longer present in the article. Supported uploads are PNG, JPEG, GIF, WebP,
+TIFF and BMP, up to 100 distinct images and 24 MiB combined per article.
+Existing external image URLs are retained.
 
 ### PDF
 

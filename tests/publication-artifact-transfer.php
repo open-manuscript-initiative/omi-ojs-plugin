@@ -24,12 +24,12 @@ namespace PKP\validation {
 }
 namespace PKP\core { class PKPBaseController {} }
 namespace PKP\security { class Role { const ROLE_ID_MANAGER = 16; const ROLE_ID_SITE_ADMIN = 1; const ROLE_ID_SUB_EDITOR = 17; const ROLE_ID_ASSISTANT = 4097; } }
-namespace PKP\submissionFile { class SubmissionFile { const SUBMISSION_FILE_PROOF = 10; const SUBMISSION_FILE_JATS = 30; } }
+namespace PKP\submissionFile { class SubmissionFile { const SUBMISSION_FILE_DEPENDENT = 20; const SUBMISSION_FILE_PROOF = 10; const SUBMISSION_FILE_JATS = 30; } }
 namespace PKP\submission { class Genre { const GENRE_CATEGORY_DOCUMENT = 1; } }
 namespace APP\submission { class Submission { const STATUS_QUEUED = 1; const STATUS_SCHEDULED = 5; } }
 namespace APP\core {
     class Application {
-        const ASSOC_TYPE_REPRESENTATION = 521; const ASSOC_TYPE_PUBLICATION = 522;
+        const ROUTE_PAGE = 1; const ASSOC_TYPE_SUBMISSION_FILE = 523; const ASSOC_TYPE_REPRESENTATION = 521; const ASSOC_TYPE_PUBLICATION = 522;
         public static function get() { return new self(); }
         public function getRequest() { return new \RequestContext(); }
     }
@@ -140,9 +140,14 @@ namespace {
         public function getLocalizedName() { return 'Article'; }
     }
     class RequestContext {
+        public function getDispatcher() { return $this; }
+        public function url($request, $route, $journal, $page, $op, $path) {
+            return 'https://journal.example/index.php/' . implode('/', [$journal, $page, $op, ...$path]);
+        }
         public function getContext() {
             return new class {
                 public function getId() { return 1; }
+                public function getPath() { return 'sample'; }
                 public function getSupportedSubmissionLocales() { return ['hu']; }
                 public function getSupportedSubmissionMetadataLocales() { return ['hu']; }
             };
@@ -153,7 +158,9 @@ namespace {
         public function __construct(private string $table) {}
         public function get($id, $submissionId = null) { return State::$rows[$this->table][$id] ?? null; }
         public function getCollector() {
-            return new class(State::$rows[$this->table]) {
+            return new class(State::$rows[$this->table]) implements \IteratorAggregate {
+                public function getIterator(): \Traversable { yield from $this->rows; }
+                public function includeDependentFiles() { return $this; }
                 public function __construct(private array $rows) {}
                 private function matching($key, $values) {
                     $this->rows = array_filter($this->rows, fn($row) => in_array($row->getData($key), $values, true));
@@ -176,7 +183,7 @@ namespace {
             }
             return null;
         }
-        public function canEditPublication($submissionId, $userId) { return \State::$canEdit && $submissionId === 12 && $userId === 10; }
+        public function canEditPublication($submissionId, $userId) { return \State::$canEdit && in_array($submissionId, [12, 14], true) && $userId === 10; }
         public function newDataObject($data) { return new Record($data); }
         public function add($object) {
             $id = count(State::$rows[$this->table]) + 1;
@@ -189,6 +196,13 @@ namespace {
         public function validate(...$args) { return State::$invalidFile ? ['file' => 'invalid'] : []; }
     }
     class FileStore {
+        public $fs;
+        public function __construct() { $this->fs = $this; }
+        public function get($id) { return isset(State::$files[$id]) ? (object)State::$files[$id] : null; }
+        public function read($path) {
+            foreach (State::$files as $file) if ($file['path'] === $path) return $file['bytes'];
+            throw new \RuntimeException('Missing stored file');
+        }
         public function add($from, $to) {
             $id = ++State::$nextFile;
             State::$files[$id] = ['bytes' => file_get_contents($from), 'path' => $to];
@@ -475,7 +489,7 @@ namespace {
         'expectedIssueId' => 41, 'expectedInstallationId' => 'test-installation',
         'expectedWorkflowToken' => $target->data['workflowToken'],
     ]);
-    check($target->data['nativeJats'] === ['locale' => 'hu', 'genreIds' => [2]], 'Missing primary-language JATS capability');
+    check($target->data['nativeJats']['locale'] === 'hu' && $target->data['nativeJats']['genreIds'] === [2] && str_ends_with($target->data['nativeJats']['imageUrlTemplate'], '/12/13/OMI_IMAGE_SHA256'), 'Missing primary-language JATS capability');
     $nativeXml = str_replace('<article dtd-version', '<article xml:lang="hu" dtd-version', $jats);
     $makeNative = fn($xml) => array_merge($issueBody, bodyFor('jats', $xml, 'article.jats.xml', 'application/xml'), ['nativeJats' => true]);
     $native = $makeNative($nativeXml);
@@ -502,6 +516,57 @@ namespace {
     check($send($native)->status === 409 && serialize([State::$files, State::$rows]) === $before, 'Independent JATS source overwritten');
     State::$canEdit = false;
     check(!isset($send($issueInspect)->data['nativeJats']) && $send($native)->status === 403, 'Native edit permission was ignored');
+    $scheduled();
+    // Two submissions in one planned issue, both using the source filename abra.png.
+    State::$rows['submissions'][14] = new Record(array_merge(State::$rows['submissions'][12]->data, ['id' => 14, 'currentPublicationId' => 15]));
+    State::$rows['publications'][15] = new Record(array_merge(State::$rows['publications'][13]->data, ['id' => 15, 'submissionId' => 14]));
+    [$red, $blue, $green] = [
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC',
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC',
+    ];
+    $withImage = function ($sid, $pid, $png) use ($send, $issueInspect, $nativeXml, $makeNative) {
+        $binding = ['submissionId' => $sid, 'publicationId' => $pid];
+        $remote = $send(array_merge($issueInspect, $binding))->data;
+        $digest = hash('sha256', base64_decode($png));
+        $href = str_replace('OMI_IMAGE_SHA256', $digest, $remote['nativeJats']['imageUrlTemplate']);
+        $xml = str_replace('</body>', '<fig><graphic xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="' . $href . '"/></fig></body>', $nativeXml);
+        return array_merge($makeNative($xml), $binding, ['expectedWorkflowToken' => $remote['workflowToken'], 'jatsImages' => [
+            ['fileName' => 'abra.png', 'contentBase64' => $png, 'sha256' => $digest, 'mediaType' => 'image/png'],
+        ]]);
+    };
+    $readImage = function ($receipt, $expected) {
+        $proof = State::$rows['proofs'][$receipt['submissionFileId']];
+        $source = State::$rows['proofs'][$receipt['nativeJatsFileId']];
+        check($source->getData('fileId') === $proof->getData('fileId'), 'Native and galley XML differ');
+        $xml = State::$files[$source->getData('fileId')]['bytes'];
+        [$digest] = $receipt['jatsImageDigests'];
+        check(str_contains($xml, '/' . $receipt['submissionId'] . '/' . $receipt['publicationId'] . '/' . $digest), 'XML points outside its own article');
+        $images = \APP\plugins\generic\studioIntegration\classes\Core\JatsArticleImages::attached($receipt['submissionId'], $proof->getId(), 'hu');
+        check(count($images) === 1 && isset($images[$digest]) &&
+            State::$files[$images[$digest]->getData('fileId')]['bytes'] === base64_decode($expected), 'Stored OJS image bytes differ');
+        return $images[$digest]->getId();
+    };
+    $a = $withImage(12, 13, $red);
+    $b = $withImage(14, 15, $blue);
+    $first = $send($a)->data;
+    $second = $send($b)->data;
+    $readImage($first, $red);
+    $blueId = $readImage($second, $blue);
+    $repeat = $send($a)->data;
+    check($repeat['unchanged'] && $repeat['submissionFileId'] === $first['submissionFileId'], 'Image retry duplicated the current proof');
+    $new = $withImage(12, 13, $green);
+    $bad = $new;
+    $bad['jatsImages'][0]['contentBase64'] = $blue;
+    check($send($bad)->status === 422, 'Invalid image digest accepted');
+    $missing = $new;
+    unset($missing['jatsImages']);
+    check($send($missing)->status === 422, 'Missing image accepted');
+    $replacement = $send($new)->data;
+    check($replacement['galleyId'] === $first['galleyId'] && $replacement['nativeJatsFileId'] === $first['nativeJatsFileId'], 'Replacement changed article identity');
+    $readImage($replacement, $green);
+    check(State::$rows['galleys'][$second['galleyId']]->getData('submissionFileId') === $second['submissionFileId'] &&
+        $readImage($second, $blue) === $blueId, 'Replacing article A modified article B');
     $scheduled();
     $result = $send($issueBody);
     check($result->status === 200 && $result->data['issueId'] === 41 && $result->data['published'] === false,

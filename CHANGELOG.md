@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.0.0 — 2026-12-10
+
+- Store local raster figures with their native article JATS and resolve them through the OJS galley download.
+- Verify image bytes on writeback and isolate same-named figures when replacing or retrying one article.
+
 ## 1.14.0.0 — 2026-12-10
 
 - Store the complete planned issue as a PDF or HTML galley and return each article’s files to its own publication.
