@@ -27,7 +27,7 @@ $issueId = DB::table('issues')->insertGetId(['journal_id' => $journalId], 'issue
 $genreId = DB::table('genres')->insertGetId(['context_id' => $journalId, 'seq' => 1], 'genre_id');
 $controller = new StudioIntegrationApiController($plugin);
 $send = static function (array $body) use ($controller): array {
-    $response = $controller->publicationArtifact(new \Illuminate\Http\Request([], $body));
+    $response = $controller->publicationArtifact(\Illuminate\Http\Request::create('/publicationArtifact', 'POST', $body));
     $result = $response->getData(true);
     if ($response->getStatusCode() !== 200) throw new RuntimeException('Native transfer failed: ' . json_encode($result));
     return $result;

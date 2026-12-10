@@ -52,9 +52,10 @@ final class JatsArticleImages
         $pattern = '~^' . str_replace('OMI_IMAGE_SHA256', '([a-f0-9]{64})', preg_quote($template, '~')) . '$~D';
         foreach ($xpath->query('//*[local-name()="graphic" or local-name()="inline-graphic" or local-name()="media"]/@xlink:href') as $node) {
             $href = $node->value;
-            if (preg_match($pattern, $href, $match) && isset($images[$match[1]])) {
+            if (preg_match($pattern, $href, $match)) {
+                if (!isset($images[$match[1]])) throw new \InvalidArgumentException('JATS image is missing from this article.');
                 $digest = $match[1];
-            } elseif (preg_match('~^(https?://|mailto:|#)~i', $href) && !str_contains(rawurldecode($href), 'jatsImage')) {
+            } elseif (preg_match('~^(https?://|mailto:|#)~i', $href) && stripos(rawurldecode($href), 'jatsImage') === false) {
                 continue;
             } else {
                 throw new \InvalidArgumentException('JATS image reference has no matching file in this article.');
