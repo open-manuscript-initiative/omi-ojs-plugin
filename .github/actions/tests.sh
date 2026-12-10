@@ -146,5 +146,7 @@ if (!$passed || $result->getStatusCode() !== 200) {
 }
 echo "Native PKP route middleware inspection and installation guard passed.\n";
 
+require $plugin->getPluginPath() . '/.github/actions/issue-pdf-native.php';
+
 echo "OJS discovered the plugin and loaded its integration classes successfully.\n";
 PHP

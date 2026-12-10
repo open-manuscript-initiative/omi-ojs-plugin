@@ -92,6 +92,9 @@ class StudioIntegrationApiController extends PKPBaseController
                 Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN,
                 Role::ROLE_ID_SUB_EDITOR, Role::ROLE_ID_ASSISTANT,
             ])])->name('api.omiIntegration.htmlGalley');
+        Route::post('issue-pdf', $this->issuePdf(...))
+            ->middleware(['has.user', self::roleAuthorizer([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN])])
+            ->name('api.omiIntegration.issuePdf');
         Route::post('issue-page-range', $this->issuePageRange(...))
             ->middleware(['has.user', self::roleAuthorizer([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN])])
             ->name('api.omiIntegration.issuePageRange');
@@ -102,6 +105,36 @@ class StudioIntegrationApiController extends PKPBaseController
             ])])->name('api.omiIntegration.publicationArtifact');
     }
 
+
+    public function issuePdf(IlluminateRequest $input): JsonResponse
+    {
+        $data = $input->validate([
+            'action' => 'required|in:inspect,transfer',
+            'installationId' => 'required|string|max:255',
+            'contextId' => 'required|integer|min:1',
+            'issueId' => 'required|integer|min:1',
+            'locale' => 'required|string|max:32',
+            'manuscriptId' => 'required|string|max:128',
+            'expectedState' => 'required_if:action,transfer|string|size:64',
+            'fileName' => 'required_if:action,transfer|string|max:255',
+            'artifactBase64' => 'required_if:action,transfer|string|max:44739244',
+            'build' => 'required_if:action,transfer|array',
+            'confirmed' => 'required_if:action,transfer|accepted',
+        ]);
+        $request = Application::get()->getRequest();
+        $context = $request->getContext();
+        $user = $request->getUser();
+        if (!$context || !$user || (int)$context->getId() !== (int)$data['contextId'] ||
+            !$this->plugin->getEnabled($context->getId()) ||
+            !$user->hasRole([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN], $context->getId()) ||
+            !hash_equals($this->plugin->getInstallationId($context->getId(), $request), $data['installationId'])) {
+            abort(403, 'Journal-wide editorial access to the original installation is required.');
+        }
+        if (!in_array($data['locale'], $context->getSupportedSubmissionLocales(), true)) {
+            abort(422, 'Invalid issue PDF language.');
+        }
+        return response()->json(\APP\plugins\generic\studioIntegration\classes\Core\IssuePdfTransfer::handle($data));
+    }
 
     /**
      * Update only the printed bibliographic page range, not physical PDF indices.
@@ -1040,6 +1073,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 'publication.pdf.write',
                 'publication.provenance.verify',
                 'issue.pages.write',
+                'issue.pdf.write',
                 'review.recommendations',
                 ...$this->reviewerRecommendationCapabilities($context),
             ],

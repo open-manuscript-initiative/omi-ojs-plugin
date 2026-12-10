@@ -15,7 +15,7 @@ final class PackageIntegrity
         'classes/Core/ApiResponse.php', 'classes/Core/HtmlGalleyDocument.php',
         'classes/Core/PublicationArtifactDocument.php',
         'classes/Core/WorkflowFileDocument.php', 'classes/Core/WorkflowSnapshot.php',
-        'classes/Core/MetadataReconciliation.php',
+        'classes/Core/MetadataReconciliation.php', 'classes/Core/IssuePdfTransfer.php',
         'templates/settingsForm.tpl', 'js/studioIntegration.js',
         'css/studioIntegration.css',
         'locale/en/locale.po', 'locale/hu/locale.po', 'locale/de/locale.po',
