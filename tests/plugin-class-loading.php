@@ -19,7 +19,7 @@ namespace {
         'classes\\Core\\ApiResponse', 'classes\\Core\\HtmlGalleyDocument',
         'classes\\Core\\PublicationArtifactDocument',
         'classes\\Core\\WorkflowFileDocument', 'classes\\Core\\WorkflowSnapshot',
-        'classes\\Core\\MetadataReconciliation',
+        'classes\\Core\\MetadataReconciliation', 'classes\\Core\\StaticSvgDocument', 'classes\\Core\\JatsImageDownload',
     ] as $relative) {
         if (!class_exists($prefix . $relative)) {
             throw new \RuntimeException('Direct plugin loading missed ' . $relative);

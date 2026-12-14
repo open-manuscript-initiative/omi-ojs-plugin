@@ -61,6 +61,7 @@ class StudioIntegrationPlugin extends GenericPlugin
             Hook::add('IssueHandler::view::galley', $this->viewIssueHtml(...));
             Hook::add('IssueHandler::download', $this->downloadIssueHtml(...));
             Hook::add('ArticleHandler::view::galley', $this->viewArticleHtml(...));
+            Hook::add('ArticleHandler::download', $this->downloadJatsImage(...));
             Hook::add('LoadHandler', $this->loadApiHandler(...));
             Hook::add('APIHandler::endpoints::plugin', $this->registerApiController(...));
         }
@@ -120,6 +121,26 @@ class StudioIntegrationPlugin extends GenericPlugin
         }
         $this->sendReadingHtml($fs->read($path), true);
         event(new \APP\observers\events\UsageEvent(Application::ASSOC_TYPE_SUBMISSION_FILE, $request->getContext(), $article, $galley, $file, $issue));
+        return true;
+    }
+
+    /** The native handler has already enforced preview, subscription and embargo access. */
+    public function downloadJatsImage(string $hook, array $args): bool
+    {
+        [$article, $galley, $submissionFileId] = $args;
+        $image = \APP\plugins\generic\studioIntegration\classes\Core\JatsImageDownload::inspect(
+            Application::get()->getRequest(), $article, $galley, $submissionFileId
+        );
+        // Even raster passthrough above required its original digest and exact proof reference.
+        if (!$image || $image['mediaType'] !== 'image/svg+xml') return false;
+        header('Content-Type: image/svg+xml; charset=UTF-8');
+        header('Content-Disposition: inline; filename="omi-' . $image['sha256'] . '.svg"');
+        header('Content-Length: ' . strlen($image['bytes']));
+        header("Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store, max-age=0');
+        header('Referrer-Policy: no-referrer');
+        echo $image['bytes'];
         return true;
     }
 

@@ -6,6 +6,8 @@ php "$(dirname "$0")/../../tests/html-reading-view.php"
 php <<'PHP'
 <?php
 
+// The native SVG hook emits headers; keep CLI diagnostics buffered until its binary assertion finishes.
+ob_start();
 require 'tools/bootstrap.php';
 
 // Check the actual checkout so a floating/wrong PKP ref cannot produce green
@@ -54,6 +56,7 @@ foreach ([
     'Core\\ApiResponse', 'Core\\HtmlGalleyDocument',
     'Core\\PublicationArtifactDocument', 'Core\\WorkflowFileDocument',
     'Core\\WorkflowSnapshot', 'Core\\MetadataReconciliation',
+    'Core\\StaticSvgDocument', 'Core\\JatsArticleImages', 'Core\\JatsImageDownload',
 ] as $helperName) {
     if (!class_exists($helperPrefix . $helperName)) {
         throw new RuntimeException('OJS plugin discovery missed helper: ' . $helperName);
@@ -152,4 +155,5 @@ require $plugin->getPluginPath() . '/.github/actions/issue-pdf-native.php';
 require $plugin->getPluginPath() . '/.github/actions/jats-images-native.php';
 
 echo "OJS discovered the plugin and loaded its integration classes successfully.\n";
+ob_end_flush();
 PHP
