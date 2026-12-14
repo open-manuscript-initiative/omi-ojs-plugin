@@ -199,6 +199,13 @@ namespace {
         public $fs;
         public function __construct() { $this->fs = $this; }
         public function get($id) { return isset(State::$files[$id]) ? (object)State::$files[$id] : null; }
+        public function readStream($path) {
+            $stream = fopen('php://temp', 'w+b');
+            fwrite($stream, $this->read($path));
+            rewind($stream);
+            return $stream;
+        }
+        public function fileSize($path) { return strlen($this->read($path)); }
         public function read($path) {
             foreach (State::$files as $file) if ($file['path'] === $path) return $file['bytes'];
             throw new \RuntimeException('Missing stored file');
@@ -525,14 +532,14 @@ namespace {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC',
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC',
     ];
-    $withImage = function ($sid, $pid, $png) use ($send, $issueInspect, $nativeXml, $makeNative) {
+    $withImage = function ($sid, $pid, $png, $mediaType = 'image/png') use ($send, $issueInspect, $nativeXml, $makeNative) {
         $binding = ['submissionId' => $sid, 'publicationId' => $pid];
         $remote = $send(array_merge($issueInspect, $binding))->data;
         $digest = hash('sha256', base64_decode($png));
         $href = str_replace('OMI_IMAGE_SHA256', $digest, $remote['nativeJats']['imageUrlTemplate']);
         $xml = str_replace('</body>', '<fig><graphic xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="' . $href . '"/></fig></body>', $nativeXml);
         return array_merge($makeNative($xml), $binding, ['expectedWorkflowToken' => $remote['workflowToken'], 'jatsImages' => [
-            ['fileName' => 'abra.png', 'contentBase64' => $png, 'sha256' => $digest, 'mediaType' => 'image/png'],
+            ['fileName' => $mediaType === 'image/svg+xml' ? 'abra.svg' : 'abra.png', 'contentBase64' => $png, 'sha256' => $digest, 'mediaType' => $mediaType],
         ]]);
     };
     $readImage = function ($receipt, $expected) {
@@ -567,6 +574,22 @@ namespace {
     $readImage($replacement, $green);
     check(State::$rows['galleys'][$second['galleyId']]->getData('submissionFileId') === $second['submissionFileId'] &&
         $readImage($second, $blue) === $blueId, 'Replacing article A modified article B');
+    // Native SVG keeps exact vector bytes and the same publication/proof lifecycle as PNG.
+    $svgFixtures = json_decode(file_get_contents(__DIR__ . '/fixtures/omi-svg-static-v1.json'), true, 64, JSON_THROW_ON_ERROR);
+    $svg = base64_encode($svgFixtures['cases'][1]['svg']);
+    $svgBody = $withImage(12, 13, $svg, 'image/svg+xml');
+    $svgReceipt = $send($svgBody)->data;
+    $svgId = $readImage($svgReceipt, $svg);
+    check(str_ends_with(State::$files[State::$rows['proofs'][$svgId]->getData('fileId')]['path'], '.svg'), 'SVG was staged with the wrong extension');
+    check($send($svgBody)->data['unchanged'] === true, 'Native SVG retry duplicated the current proof');
+    $nativeCapability = $send($issueInspect)->data['nativeJats']['imageTransfer'];
+    check($nativeCapability['protocol'] === 'omi-jats-images/1' && $nativeCapability['svg']['profile'] === 'omi-svg-static/1' &&
+        in_array('image/svg+xml', $nativeCapability['mediaTypes'], true), 'Scoped native SVG capability is missing');
+    $hostile = base64_encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" onload="alert(1)"/>');
+    $hostileBody = $withImage(12, 13, $hostile, 'image/svg+xml');
+    $before = serialize([State::$files, State::$rows]);
+    check($send($hostileBody)->status === 422 && serialize([State::$files, State::$rows]) === $before, 'Rejected SVG left stored artifacts');
+    check($readImage($second, $blue) === $blueId, 'SVG replacement changed another article');
     $scheduled();
     $result = $send($issueBody);
     check($result->status === 200 && $result->data['issueId'] === 41 && $result->data['published'] === false,

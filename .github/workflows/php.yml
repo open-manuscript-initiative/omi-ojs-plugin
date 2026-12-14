@@ -97,6 +97,12 @@ jobs:
       - name: Check planned issue transfer contract
         run: php tests/planned-issue-transfer-contract.php
 
+      - name: Check native SVG JATS admission and download protection
+        run: |
+          php tests/static-svg-document.php
+          php tests/jats-article-images.php
+          php tests/jats-image-download.php
+
       - name: Check publication artifact transfer contract
         run: php tests/publication-artifact-transfer.php
 
@@ -163,6 +169,10 @@ jobs:
             classes/Core/WorkflowFileDocument.php
             classes/Core/WorkflowSnapshot.php
             classes/Core/MetadataReconciliation.php
+            classes/Core/JatsArticleImages.php
+            classes/Core/StaticSvgDocument.php
+            classes/Core/JatsImageDownload.php
+            schemas/omi-svg-static-v1.json
           )
           for file in "${required[@]}"; do
             test -s "$file" || { echo "Missing or empty required file: $file" >&2; exit 1; }

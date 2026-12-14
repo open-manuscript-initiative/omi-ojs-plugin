@@ -262,6 +262,62 @@ client review UI and batch coordination remain client-side or future work.
 Perform page metadata updates after artifact transfers, or refresh the inspected
 workflow token before any subsequent transfer.
 
+## Native SVG article images
+
+The scoped publication inspection extends `nativeJats` with `imageTransfer`:
+
+```json
+{
+  "protocol": "omi-jats-images/1",
+  "mediaTypes": ["image/png", "image/jpeg", "image/gif", "image/webp", "image/tiff", "image/bmp", "image/svg+xml"],
+  "maxBytes": 25165824,
+  "maxImages": 100,
+  "svg": { "profile": "omi-svg-static/1", "maxBytes": 4194304 }
+}
+```
+
+This is an additive capability, not a version-number assumption. Older clients
+continue sending raster images. Clients without this exact, valid SVG profile
+must prepare a local PNG from safely validated SVG and disclose the conversion.
+Unknown profiles must not enable SVG. Capability loss after preparation requires
+new inspection and preparation; it must not trigger an automatic transfer retry.
+
+The existing `jatsImages` payload keeps `sha256`, `fileName`, `mediaType` and
+`contentBase64`. The per-file SVG limit is 4 MiB; the article's unique decoded
+image bytes are limited to 24 MiB and 100 files. Base64 must be canonical, MIME
+must agree with the bytes, and the digest is SHA-256 of the **original bytes**.
+The server validates without sanitizing or reserializing SVG. The generated
+image URL remains bound to the exact journal, submission, publication and
+digest; missing, duplicate and unreferenced files are rejected. JATS declared
+image MIME must agree with the corresponding file when provided.
+
+The static profile is machine-readable in `schemas/omi-svg-static-v1.json`.
+It permits bounded paths, outlined glyphs and holes, shapes, text, groups,
+transforms, local gradients, clipping, masks, opacity and simple inline
+presentation styles. It rejects active XML, DTD/entity declarations, scripts,
+event attributes, foreign namespaces, external resources, CSS escapes/imports
+and cyclic references. It bounds byte, node, text, geometry, viewport, mask and
+reference-expansion work. Resource-expanding features outside the profile
+(including image/use/pattern/filter/style elements) require client-side PNG
+compatibility after the broader Studio safety validator succeeds. Invalid or
+over-budget SVG must never enter a fallback renderer.
+
+SVG files remain dependent files of the managed JATS galley, in OJS's private
+file store. `jatsImage` delegates to native `article/download`. The plugin's
+`ArticleHandler::download` hook runs after OJS's reader/subscription/preview and
+dependent-file checks. The hook verifies stored bytes and exact associations
+again before returning SVG, including requests using the native URL directly.
+It sets explicit SVG MIME, restrictive CSP, `X-Content-Type-Options: nosniff`
+and private no-store caching. A digest-bearing URL is an identity, not an access
+credential. No custom unauthenticated file-serving route is added.
+
+The shared TypeScript/PHP fixture corpus, receiver tests and download hook tests
+are executed by the source CI. The native PKP matrix exercises actual OJS
+repositories separately. Full HTTP acceptance for each site's subscription,
+embargo and reverse-proxy configuration remains an installation-level check.
+The change does not certify third-party JATS viewer SVG support or PDF vector
+fidelity.
+
 ## EPUB 3 article proofs (Preview)
 
 The optional `epub` format uses `application/epub+zip`, max 32 MiB, and requires PHP ZipArchive. The receiver applies the same bounded static EPUB archive validation as OMP (no active content, external resources, unsafe ZIP paths or unresolved links), independently verifies build provenance and requires the exact inspected installation and workflow token plus native edit permission. Studio must validate the exact bytes with its isolated EPUBCheck before transfer. Native OJS approval and publication remain separate. Whole-issue EPUB is a separate target, never a galley of one article. The [native acceptance run](https://github.com/open-manuscript-initiative/open-manuscript-studio/actions/runs/47820218413) verified article proof creation, duplicate-safe retries and stale-target rejection on OJS 3.5.0-4, -5 and -6.

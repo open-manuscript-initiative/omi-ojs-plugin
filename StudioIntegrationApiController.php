@@ -519,7 +519,8 @@ class StudioIntegrationApiController extends PKPBaseController
                 'genres' => $genres,
                 ...($expectedIssueId !== null && Repo::submission()->canEditPublication($submissionId, $user->getId()) ? [
                     'nativeJats' => ['locale' => $submission->getData('locale'), 'genreIds' => $documentGenres,
-                        'imageUrlTemplate' => JatsArticleImages::urlTemplate($request, $context, $submissionId, (int)$publication->getId())],
+                        'imageUrlTemplate' => JatsArticleImages::urlTemplate($request, $context, $submissionId, (int)$publication->getId()),
+                        'imageTransfer' => JatsArticleImages::capability()],
                 ] : []),
                 'formats' => PublicationArtifactDocument::formats((bool)$htmlAvailable),
                 'provenance' => [
@@ -1173,6 +1174,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 'editor.publication-artifact.write',
                 'publication.html.write',
                 'publication.jats.write',
+                'publication.jats.svg.write',
                 ...(class_exists(\ZipArchive::class) ? ['publication.epub.write'] : []),
                 'publication.pdf.write',
                 'publication.provenance.verify',
@@ -1186,6 +1188,7 @@ class StudioIntegrationApiController extends PKPBaseController
                 'protocol' => PublicationArtifactDocument::PROTOCOL,
                 'provenanceModel' => PublicationArtifactDocument::BUILD_MODEL,
                 'provenanceVersion' => PublicationArtifactDocument::BUILD_VERSION,
+                'jatsImageTransfer' => JatsArticleImages::capability(),
                 'formats' => PublicationArtifactDocument::formats(
                     (bool)(
                         ($htmlReader = PluginRegistry::getPlugin('generic', 'htmlarticlegalleyplugin')) &&

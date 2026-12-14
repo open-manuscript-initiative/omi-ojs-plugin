@@ -15,6 +15,7 @@ final class PackageIntegrity
         'classes/Core/ApiResponse.php', 'classes/Core/HtmlGalleyDocument.php',
         'classes/Core/PublicationArtifactDocument.php',
         'classes/Core/WorkflowFileDocument.php', 'classes/Core/WorkflowSnapshot.php',
+        'classes/Core/StaticSvgDocument.php', 'classes/Core/JatsImageDownload.php', 'schemas/omi-svg-static-v1.json',
         'classes/Core/JatsArticleImages.php', 'classes/Core/MetadataReconciliation.php', 'classes/Core/IssueGalleyTransfer.php',
         'templates/settingsForm.tpl', 'js/studioIntegration.js',
         'css/studioIntegration.css',

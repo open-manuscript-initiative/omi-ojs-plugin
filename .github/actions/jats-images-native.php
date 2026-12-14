@@ -41,8 +41,11 @@ $article = static function () use ($journalId, $issueId): array {
     return ['submissionId' => $sid, 'publicationId' => $pid, 'manuscriptId' => 'article-' . $sid,
         'expectedIssueId' => $issueId, 'expectedInstallationId' => 'native-images'];
 };
-$upload = static function ($target, $png) use ($send, $genreId) {
+$upload = static function ($target, $png, $mediaType = 'image/png') use ($send, $genreId) {
     $inspected = $send(['action' => 'inspect'] + $target);
+    if (($inspected['nativeJats']['imageTransfer']['svg']['profile'] ?? null) !== 'omi-svg-static/1') {
+        throw new RuntimeException('Native SVG profile was not advertised by this installation');
+    }
     $digest = hash('sha256', base64_decode($png));
     $url = str_replace('OMI_IMAGE_SHA256', $digest, $inspected['nativeJats']['imageUrlTemplate']);
     $xml = '<?xml version="1.0"?><article dtd-version="1.4" xml:lang="en" xmlns:xlink="http://www.w3.org/1999/xlink">'
@@ -52,7 +55,7 @@ $upload = static function ($target, $png) use ($send, $genreId) {
         'format' => 'jats', 'mediaType' => 'application/xml', 'fileName' => 'article.xml', 'artifactBase64' => base64_encode($xml),
         'build' => buildManifest('jats', 'application/xml', 'article.xml', $xml, $target['manuscriptId']),
         'expectedWorkflowToken' => $inspected['workflowToken'], 'jatsImages' => [
-            ['fileName' => 'abra.png', 'contentBase64' => $png, 'sha256' => $digest, 'mediaType' => 'image/png'],
+            ['fileName' => $mediaType === 'image/svg+xml' ? 'abra.svg' : 'abra.png', 'contentBase64' => $png, 'sha256' => $digest, 'mediaType' => $mediaType],
         ]]);
 };
 $readBack = static function ($target, $receipt, $png) use ($request, $plugin) {
@@ -110,3 +113,19 @@ $replacement = $upload($a, $green);
 $readBack($a, $replacement, $green);
 if ($readBack($b, $second, $blue) !== $bluePath) throw new RuntimeException('Article B changed on replacement of article A');
 echo "Native OJS JATS readback passed for two same-named figures, retry and isolated replacement.\n";
+
+// Actual installed OJS storage/association/stream interfaces exercise the post-authorization hook.
+// HTTP subscription and embargo policy still belongs to the native ArticleHandler before this hook.
+$svgCorpus = json_decode(file_get_contents($plugin->getPluginPath() . '/tests/fixtures/omi-svg-static-v1.json'), true, 64, JSON_THROW_ON_ERROR);
+$svg = $svgCorpus['cases'][1]['svg'];
+$vectorReceipt = $upload($a, base64_encode($svg), 'image/svg+xml');
+$vectorPath = $readBack($a, $vectorReceipt, base64_encode($svg));
+$articleRecord = Repo::submission()->get($a['submissionId']);
+$galleyRecord = Repo::galley()->get($vectorReceipt['galleyId']);
+ob_start();
+$handled = $plugin->downloadJatsImage('ArticleHandler::download', [$articleRecord, $galleyRecord, (int)end($vectorPath)]);
+$served = ob_get_clean();
+if (!$handled || $served !== $svg) throw new RuntimeException('Native SVG readback changed vector bytes or failed the download hook');
+if (!$upload($a, base64_encode($svg), 'image/svg+xml')['unchanged']) throw new RuntimeException('Native SVG retry duplicated its proof');
+if ($readBack($b, $second, $blue) !== $bluePath) throw new RuntimeException('Vector replacement changed article B');
+echo "Native SVG storage, digest, exact proof association, hook and retry checks passed.\n";
