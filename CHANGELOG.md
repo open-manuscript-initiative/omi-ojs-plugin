@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.16.0.0 — 2026-12-15
 
 - Advertise native `omi-svg-static/1` JATS images per inspected publication. Verify exact UTF-8 SVG bytes, canonical base64, SHA-256, local references and bounded static geometry before storage; keep the existing raster transfer compatible.
 - Serve managed JATS SVG through the native OJS article-download authorization path with a second integrity check, explicit SVG media type, restrictive CSP, `nosniff` and private no-store caching. Include direct native download URLs in this protection.

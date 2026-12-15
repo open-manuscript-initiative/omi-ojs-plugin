@@ -1143,7 +1143,7 @@ class StudioIntegrationApiController extends PKPBaseController
             'profile' => 'omi-integration/1/ojs',
             'implementation' => [
                 'name' => 'Open Manuscript Studio Integration for OJS',
-                'version' => '1.15.0',
+                'version' => '1.16.0',
                 'platform' => 'ojs',
             ],
             'context' => $this->contextData($context),
