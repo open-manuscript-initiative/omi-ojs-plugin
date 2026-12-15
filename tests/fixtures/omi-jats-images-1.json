@@ -1,0 +1,18 @@
+{
+  "protocol": "omi-jats-images/1",
+  "mediaTypes": [
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/tiff",
+    "image/bmp",
+    "image/svg+xml"
+  ],
+  "maxBytes": 25165824,
+  "maxImages": 100,
+  "svg": {
+    "profile": "omi-svg-static/1",
+    "maxBytes": 4194304
+  }
+}

@@ -1,0 +1,7 @@
+# https://github.com/open-manuscript-initiative/omi/tree/498df100d128d8979cefb8f2628b0bbce115caa6/static
+# static/profiles/omi-svg-static-v1.json
+d5ba2e1258ce9b9cb6a97e5ec9d8fe375e3aa20ce883ea0058fa082025ce8d67  schemas/omi-svg-static-v1.json
+# static/examples/omi-svg-static-v1.json
+5d97d7d7cc04dd756660f1289b1095bb0a6bcacaeda8a37ad52b55b30f862b98  tests/fixtures/omi-svg-static-v1.json
+# static/examples/omi-jats-images-1.json
+372e0f9d51f4dd8920caf57964c853f5a67d42152121edcfb4c93059a4af9fdd  tests/fixtures/omi-jats-images-1.json
