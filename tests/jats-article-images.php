@@ -19,6 +19,10 @@ foreach ([$make($fixtures['cases'][0]['svg']), $make(base64_decode('iVBORw0KGgoA
     $count++;
 }
 $cap = JatsArticleImages::capability();
+$expectedCapability = json_decode(file_get_contents(__DIR__ . '/fixtures/omi-jats-images-1.json'), true, 64, JSON_THROW_ON_ERROR);
+if ($cap !== $expectedCapability) {
+    throw new LogicException('JATS image capability differs from the pinned OMI contract');
+}
 if ($cap['protocol'] !== 'omi-jats-images/1' || $cap['svg']['profile'] !== StaticSvgDocument::PROFILE ||
     $cap['svg']['maxBytes'] !== 4194304 || $cap['maxBytes'] !== 25165824 || $cap['maxImages'] !== 100 ||
     !in_array('image/svg+xml', $cap['mediaTypes'], true) || !in_array('image/png', $cap['mediaTypes'], true)) throw new LogicException('Capability drift');

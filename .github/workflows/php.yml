@@ -73,6 +73,9 @@ jobs:
       - name: Check editorial transfer contract
         run: php tests/html-galley-transfer.php
 
+      - name: Verify pinned OMI JATS and SVG profiles
+        run: sha256sum --check --strict tests/omi-jats-profiles.sha256
+
       - name: Check publication artifact provenance
         run: php tests/publication-artifact-document.php
 
