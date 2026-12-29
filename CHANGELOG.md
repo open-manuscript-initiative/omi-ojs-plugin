@@ -2,6 +2,7 @@
 
 ## 1.16.1.0 — 2026-12-29
 
+- Submit journal settings to the OJS 3.5 settings plugin grid and verify its form action and POST handling in the native matrix.
 - Restrict release archives to runtime files and documentation. Verify both archives, the file manifest, the previous release upgrade and the checksums in CI. Keep published assets immutable.
 - Preserve stored secrets on blank saves and omit them from settings HTML. Require an explicit initial key and validate stored and submitted Studio URLs. Remote HTTP installations must switch to HTTPS before upgrading.
 - Document data exchange and private reporting. Check English, Hungarian and German translations and settings behaviour.

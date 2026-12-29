@@ -119,16 +119,30 @@ if (in_array($mode, ['install', 'install-candidate', 'upgrade'], true)) {
     foreach ($values as $key => $value) $plugin->updateSetting($contextId, $key, $value, $key === 'tokenTtl' ? 'int' : 'string');
     $snapshot = fn () => \Illuminate\Support\Facades\DB::table('plugin_settings')->where('plugin_name', $plugin->getName())->orderBy('setting_name')->get()->toJson();
     $before = $snapshot();
+    // A CLI request has no browser session. Give the real form a test CSRF token.
+    $request->getSession()->regenerateToken();
+    $csrf = $request->getSession()->token();
+    if (!$csrf) throw new RuntimeException('Session did not issue a CSRF token');
     $vars =& $request->getUserVars();
     $vars['verb'] = 'settings';
     unset($vars['save']);
-    $checkForm = function ($message, bool $incomplete) use ($values): void {
+    $checkForm = function ($message, bool $incomplete) use ($values, $csrf): void {
         if (!$message->getStatus() || !is_string($message->getContent())) throw new RuntimeException('Settings modal requires a successful HTML response');
         $html = $message->getContent();
         if (str_contains($html, $values['sharedSecret'])) throw new RuntimeException('Settings contain the stored secret');
         $dom = new DOMDocument();
         @$dom->loadHTML($html);
         $xpath = new DOMXPath($dom);
+        if ($xpath->query('//input[@name="csrfToken"]')->item(0)?->getAttribute('value') !== $csrf) {
+            throw new RuntimeException('Missing or incorrect form token');
+        }
+
+        $form = $xpath->query('//form[@id="studioIntegrationSettingsForm"]')->item(0);
+        $action = $form?->getAttribute('action') ?? '';
+        if (!str_contains($action, 'settings-plugin') || !str_contains($action, 'manage')
+            || !str_contains($action, 'omi-settings-fixture')) {
+            throw new RuntimeException('Form action must target native journal plugin management: ' . $action);
+        }
         foreach ($values as $key => $value) {
             // Native FBV adds a random suffix to ids; field names are stable.
             $input = $xpath->query('//input[@name="' . $key . '"]')->item(0);
@@ -165,6 +179,42 @@ if (in_array($mode, ['install', 'install-candidate', 'upgrade'], true)) {
     }
     $checkForm($plugin->manage([], $request), false);
     if ($before !== $snapshot()) throw new RuntimeException('Opening/recovering settings changed database values');
+    // Exercise PKP form validation and actual database writes in the disposable context.
+    $vars = [
+        'verb' => 'settings', 'save' => '1', 'studioUrl' => $values['studioUrl'] . '/workspace/',
+        'sharedSecret' => '', 'tokenTtl' => '450', 'installationId' => $values['installationId'],
+        'csrfToken' => $csrf,
+    ];
+    $post = $vars;
+    foreach ([
+        ['GET', []],
+        ['POST', ['csrfToken' => 'invalid']],
+        ['POST', ['studioUrl' => 'http://remote.example.invalid']],
+        ['POST', ['sharedSecret' => 'invalid-new-secret']],
+    ] as [$method, $overrides]) {
+        $_SERVER['REQUEST_METHOD'] = $method;
+        $vars = $overrides + $post;
+        $rejected = $plugin->manage([], $request);
+        if ($before !== $snapshot() || str_contains((string)$rejected->getContent(), 'invalid-new-secret')) {
+            throw new RuntimeException('Invalid form submission changed data or reflected a secret');
+        }
+    }
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $vars = $post;
+    $saved = $plugin->manage([], $request);
+    if (!$saved->getStatus() || $plugin->getSetting($contextId, 'studioUrl') !== $values['studioUrl'] . '/workspace'
+        || (int)$plugin->getSetting($contextId, 'tokenTtl') !== 450
+        || $plugin->getSetting($contextId, 'sharedSecret') !== $values['sharedSecret']) {
+        throw new RuntimeException('Valid POST failed or blank secret replaced the existing key');
+    }
+    $vars['sharedSecret'] = bin2hex(random_bytes(32));
+    $plugin->manage([], $request);
+    if ($plugin->getSetting($contextId, 'sharedSecret') !== $vars['sharedSecret']) {
+        throw new RuntimeException('Explicit rotation failed');
+    }
+    // Restore the key used by the later HTTP fixture.
+    foreach ($values as $key => $value) $plugin->updateSetting($contextId, $key, $value, $key === 'tokenTtl' ? 'int' : 'string');
+    echo "Native settings route, POST, CSRF, URL validation, blank save and explicit rotation passed.\n";
     echo "Native Smarty settings rendering, saved-value preservation, blocked writes and recovery passed.\n";
 } elseif ($mode === 'permissions') {
     require_once $root . '/StudioIntegrationPlugin.php';

@@ -3,7 +3,7 @@ $(function() {
     $('#studioIntegrationSettingsForm').pkpHandler('$.pkp.controllers.form.AjaxFormHandler');
 });
 </script>
-<form class="pkp_form" id="studioIntegrationSettingsForm" method="post" action="{url router=$smarty.const.ROUTE_COMPONENT component="grid.settings.plugins.PluginGridHandler" op="manage" category="generic" plugin=$pluginName verb="settings" save=true}">
+<form class="pkp_form" id="studioIntegrationSettingsForm" method="post" action="{url router=$smarty.const.ROUTE_COMPONENT component="grid.settings.plugins.SettingsPluginGridHandler" op="manage" category="generic" plugin=$pluginName verb="settings" save=true}">
     {csrf}
     {if $installationIncomplete}
         <div class="pkp_notification" role="alert">
