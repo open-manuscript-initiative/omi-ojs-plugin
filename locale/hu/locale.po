@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: OMI OJS Integration Plugin 1.1.14\n"
+"Project-Id-Version: OMI OJS Integration Plugin\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-08-12 05:55+0200\n"
 "PO-Revision-Date: 2026-08-12 05:55+0200\n"
@@ -33,16 +33,22 @@ msgid "plugins.generic.studioIntegration.settings.installationId"
 msgstr "Állandó telepítésazonosító (opcionális)"
 
 msgid "plugins.generic.studioIntegration.settings.sharedSecret"
-msgstr "Megosztott titkos kulcs"
+msgstr "Közös titkos kulcs (üresen hagyva megmarad a jelenlegi kulcs)"
 
 msgid "plugins.generic.studioIntegration.settings.tokenTtl"
 msgstr "Indítótoken élettartama másodpercben (60–3600)"
 
 msgid "plugins.generic.studioIntegration.settings.invalidUrl"
-msgstr "Adj meg érvényes Studio URL-t."
+msgstr "A Stúdió HTTPS-alapcímét adja meg felhasználói adatok, lekérdezés és töredékazonosító nélkül. HTTP csak helyi visszacsatolási címen használható."
 
 msgid "plugins.generic.studioIntegration.settings.installationIncomplete"
 msgstr "A bővítmény telepítése hiányos, vagy egyes fájlok nem olvashatók. Ez az ellenőrzés nem törli a mentett beállításokat. A mentés a teljes csomag és a fájljogosultságok helyreállításáig nem érhető el."
 
 msgid "plugins.generic.studioIntegration.openIssueInStudio"
 msgstr "Teljes lapszám megnyitása a Stúdióban"
+
+msgid "plugins.generic.studioIntegration.settings.invalidSecret"
+msgstr "Az első beállításkor vagy kulcscserénél adjon meg egy legalább 32 bájtos, véletlenszerű közös kulcsot."
+
+msgid "plugins.generic.studioIntegration.openingStudio"
+msgstr "A Stúdió megnyitása…"

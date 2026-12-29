@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__) . '/PackageIntegrity.php';
 use APP\plugins\generic\studioIntegration\PackageIntegrity;
-$root = dirname(__DIR__);
+$root = getenv('OMI_PACKAGE_ROOT') ?: dirname(__DIR__);
+require_once $root . '/PackageIntegrity.php';
 PackageIntegrity::assertComplete($root);
 if (!PackageIntegrity::install(new stdClass(), [])) throw new RuntimeException('Installer callback failed');
 foreach (['install.xml', 'upgrade.xml'] as $name) {

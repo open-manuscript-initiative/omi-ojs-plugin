@@ -10,7 +10,7 @@ The plugin implements the **OMI Integration API v1 / OJS profile** (`omi-integra
 - **Plugin type:** PKP Generic Plugin
 - **OMI protocol:** `omi-integration/1`
 - **Profile:** `omi-integration/1/ojs`
-- **Current source version:** `1.16.0.0`
+- **Current source version:** `1.16.1.0`
 - **License:** GNU General Public License v3.0
 
 The current integration supports role-aware author, editor and reviewer workflows, protected manuscript import, reviewer-scoped file access, native OJS review forms, signed review writeback, direct author submissions, and editor-authenticated publication artifact transfer. Development on `main` may contain improvements that are newer than the latest published release.
@@ -93,6 +93,30 @@ See [Planned issue import](docs/planned-issue-import.md) and [Publication artifa
 
 See [Publication artifact transfer](docs/publication-artifact-transfer.md) and [Native review and author revision writeback](docs/revision-writeback.md).
 
+## External services and data
+
+### Configure the connection before use
+
+- Use OJS 3.5.0-4 or -5 with PHP 8.3, or 3.5.0-6 or -7 with PHP 8.3 or 8.4 for the tested combinations. The plugin uses the host's PKP libraries and PHP extensions, including DOM/XML, JSON, mbstring and fileinfo. It bundles no third-party libraries, installs no executable code at runtime and needs no additional command-line service on the OJS server.
+- Configure a compatible Open Manuscript Studio server and enable its OJS integration. This can be an institution-operated service. The plugin requires no paid subscription or separate vendor account. Studio access and retention depend on the selected operator. Direct submission uses the author's own destination API key. Never substitute a plugin secret for an author credential.
+- Enter the trusted Studio HTTPS base URL, optionally with a path prefix. Omit credentials, query and fragment. HTTP is for local development on localhost, 127.0.0.1 or [::1] only. Before upgrading, replace any other HTTP URL with HTTPS. An invalid existing URL will disable launches until corrected.
+- Match the installation ID and secret on both servers. Generate a unique random secret for this journal, for example 32 random bytes encoded as 64 hex characters. New secrets require at least 32 bytes. Existing secrets stay in place when the field is empty. For a change of operator, rotate the key on both sides. The launch lifetime defaults to 300 seconds (60–3600).
+- The secret is kept in OJS plugin settings. Restrict management and backup access. Use HTTPS on OJS too, and redact launch query strings and authorization headers at proxies and in logs.
+
+### What leaves the installation
+
+Opening a manuscript or issue redirects the user's browser to the configured Studio server. The URL carries a signed, short-lived assertion with installation, journal, article or issue and user identifiers, role, scope, API addresses and, where applicable, review assignment and round. A signature does not hide these values. Treat launch URLs as confidential. Enabling the plugin alone does not export the manuscript collection.
+
+Studio may then request records and files allowed for that workflow, including metadata, permitted contributor information, manuscripts, figures and review materials. A reviewer is limited to the assigned review context. Depending on the action, Studio may send revisions, review responses, attachments, task results, selected metadata changes or production files back to OJS. The originating system retains control over publication. Public submission options are available while enabled.
+
+Check the selected Studio operator's access, retention and deletion arrangements and inform users before sharing unpublished or personal material. Disabling the connection does not delete copies already transferred. See [SECURITY.md](SECURITY.md) for confidential reporting.
+
+## Release verification
+
+Use the release asset `studioIntegration-ojs-3.5-v1.16.1.tar.gz` for this version. Verify it against `SHA256SUMS.txt`. The MD5 listed in `MD5SUMS.txt` is for the PKP gallery format. Tests, build scripts and development fixtures stay in the source repository. Use a new version for every package change.
+
+From a clean checkout with PHP, Python 3 and Git, run `python3 scripts/build-package.py dist` and `python3 tests/gallery-package.py dist`. See [AI-DECLARATION.md](AI-DECLARATION.md) for the use of AI and the maintainer's review responsibilities.
+
 ## Security model
 
 Launch assertions are scoped to one OJS installation, journal, submission, actor and role, and expire after the configured TTL. Studio authenticates protected API calls with:
@@ -152,9 +176,9 @@ Use the published release package rather than a source-code ZIP when installing 
 3. Upload the archive and enable **Open Manuscript Studio Integration** under Generic Plugins.
 4. Open the plugin settings.
 5. Configure the **Studio URL**.
-6. Configure or generate the shared integration secret.
+6. Generate a random shared secret securely and enter it on both servers. Leave the field blank on later saves to preserve it.
 7. Configure a stable installation ID for production use if required by the deployment.
-8. Use HTTPS in production.
+8. Use HTTPS for both services. Review [the connection policy](#external-services-and-data) before enabling the integration.
 
 The installable archive has a top-level `studioIntegration/` directory, matching PKP plugin packaging expectations. Versions 1.8.3 and later include native `install.xml` and `upgrade.xml` checks. When OJS copies and executes these descriptors, an incomplete copy (including an empty `classes/Adapters` directory) is rejected before it records success. The error identifies missing, empty or unreadable files. If the descriptors themselves cannot be copied, the plugin cannot guarantee that OJS will run its guard. OJS may remove files from a failed installation/upgrade; retain the normal plugin backup before upgrading.
 
@@ -170,7 +194,7 @@ An operator's installation log identified `FileManager.php` copy failures with `
 
 From 1.8.4, a missing, empty or unreadable required helper stops Studio launch and the plugin API with `PLUGIN_INSTALLATION_INCOMPLETE` (HTTP 503). Detailed relative filenames and failure categories are written to the PHP administrator log; public responses do not expose installation paths. From 1.8.5, saved settings remain visible with a localized warning while incomplete, writes are blocked, and a missing settings template/class produces renderable diagnostic HTML. The Studio launcher remains visible but disabled with a plain-text explanation; restoring the installation re-enables it. Repairing the files restores the integration without disabling read-only deployments. This check requires the plugin's entry files to be loadable; it cannot intercept failures in OJS discovery before the plugin runs.
 
-The supported plugin PHP versions are 8.3 and 8.4, with OJS 3.5.0-7 on PHP 8.4 as the primary target. PHP 8.2 is no longer in the supported CI matrix. The compatibility workflow tests OJS 3.5.0-4/-5/-6/-7 on PHP 8.3 and additionally 3.5.0-6 and 3.5.0-7 with PHP 8.4. It invokes native `PluginHelper::installPlugin` separately on pinned 1.6.0 and 1.8.3 releases, then `upgradePlugin` on the candidate release from each baseline and a fresh install of that candidate, using extensionless upload temporary files and a separate non-root OS account and the disposable `ojs-ci` database. The 1.6.0 hash matches the operator-supplied working package exactly. It checks installed versions, every installed payload hash against its source archive, ownership under the PHP account, native Smarty settings rendering and saved-value preservation, unreadable-adapter diagnostics, recovery and protected-directory copy denial. This is native CLI lifecycle coverage; it does not claim a production browser-upload test or support for untested OJS release families.
+The supported plugin PHP versions are 8.3 and 8.4, with OJS 3.5.0-7 on PHP 8.4 as the primary target. PHP 8.2 is no longer in the supported CI matrix. The compatibility workflow tests OJS 3.5.0-4/-5/-6/-7 on PHP 8.3 and additionally 3.5.0-6 and 3.5.0-7 with PHP 8.4. It invokes native `PluginHelper::installPlugin` separately on pinned 1.6.0, 1.8.3 and 1.16.0 releases, then `upgradePlugin` on the candidate release from each baseline and a fresh install of that candidate, using extensionless upload temporary files and a separate non-root OS account and the disposable `ojs-ci` database. The 1.6.0 hash matches the operator-supplied working package exactly. It checks installed versions, every installed payload hash against its source archive, ownership under the PHP account, native Smarty settings rendering and saved-value preservation, unreadable-adapter diagnostics, recovery and protected-directory copy denial. This is native CLI lifecycle coverage; it does not claim a production browser-upload test or support for untested OJS release families.
 
 The same non-root fixture also serves the installed package through native HTTP under `journal-a.example.invalid` at the web root and `journal-b.example.invalid/nested/journals` in a subdirectory. It checks real API routing, static assets and protected submission rejection. Signed-URL fixtures additionally cover non-default ports and rewritten routes. These checks do not claim a complete authenticated browser/editor workflow or bypass a host's filesystem restrictions.
 

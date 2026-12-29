@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 // Match PluginHelper::extractPlugin: use PHP PharData, not only GNU tar/unzip.
-require_once dirname(__DIR__) . '/PackageIntegrity.php';
 use APP\plugins\generic\studioIntegration\PackageIntegrity;
 if (empty($argv[1])) throw new InvalidArgumentException('Pass the generated ZIP or TAR.GZ archive.');
 $archive = realpath($argv[1]);
@@ -10,6 +9,7 @@ mkdir($temp);
 try {
     (new PharData($archive))->extractTo($temp, null, true);
     $root = $temp . '/studioIntegration';
+    require_once $root . '/PackageIntegrity.php';
     PackageIntegrity::assertComplete($root);
     $manifest = file($root . '/PACKAGE-CONTENTS.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     if (!$manifest) throw new RuntimeException('Package inventory is missing.');

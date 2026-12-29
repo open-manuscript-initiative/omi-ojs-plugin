@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.8.5';
+  var VERSION = '1.16.1';
   var GLOBAL_KEY = '__OMI_STUDIO_LAUNCHER__';
   var LAUNCHER_ID = 'omi-studio-launcher';
   var NOTICE_ID = 'omi-studio-installation-notice';
@@ -113,7 +113,7 @@
       button.disabled = true;
       button.classList.add('omi-studio-launcher--loading');
       button.setAttribute('aria-busy', 'true');
-      button.textContent = 'Opening Studio…';
+      button.textContent = config.openingLabel || 'Opening Studio…';
       window.location.assign(createDirectLaunchUrl(config, submissionId));
     }, true);
 

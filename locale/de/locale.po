@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: OMI OJS Integration Plugin 1.1.14\n"
+"Project-Id-Version: OMI OJS Integration Plugin\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-08-12 05:55+0200\n"
 "PO-Revision-Date: 2026-08-12 05:55+0200\n"
@@ -33,16 +33,22 @@ msgid "plugins.generic.studioIntegration.settings.installationId"
 msgstr "Stabile Installations-ID (optional)"
 
 msgid "plugins.generic.studioIntegration.settings.sharedSecret"
-msgstr "Gemeinsames Geheimnis"
+msgstr "Gemeinsamer Schlüssel (leer lassen, um den bisherigen Schlüssel zu behalten)"
 
 msgid "plugins.generic.studioIntegration.settings.tokenTtl"
 msgstr "Lebensdauer des Starttokens in Sekunden (60–3600)"
 
 msgid "plugins.generic.studioIntegration.settings.invalidUrl"
-msgstr "Geben Sie eine gültige Studio-URL ein."
+msgstr "Geben Sie eine HTTPS-Basis-URL für Studio ohne Zugangsdaten, Abfrage oder Fragment ein. HTTP ist nur für Loopback-Adressen zulässig."
 
 msgid "plugins.generic.studioIntegration.settings.installationIncomplete"
 msgstr "Die Plugin-Installation ist unvollständig oder einige Dateien sind nicht lesbar. Diese Prüfung löscht keine gespeicherten Einstellungen. Das Speichern ist deaktiviert, bis das vollständige Plugin-Paket und die Dateiberechtigungen wiederhergestellt sind."
 
 msgid "plugins.generic.studioIntegration.openIssueInStudio"
 msgstr "Gesamte Ausgabe in Studio öffnen"
+
+msgid "plugins.generic.studioIntegration.settings.invalidSecret"
+msgstr "Verwenden Sie bei der Einrichtung oder beim Wechsel einen zufälligen Schlüssel mit mindestens 32 Byte."
+
+msgid "plugins.generic.studioIntegration.openingStudio"
+msgstr "Studio wird geöffnet…"

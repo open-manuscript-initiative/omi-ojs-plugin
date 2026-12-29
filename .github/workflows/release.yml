@@ -150,6 +150,7 @@ jobs:
 
           PACKAGE="studioIntegration-ojs-3.5-${TAG}"
           python3 scripts/build-package.py dist
+          python3 tests/gallery-package.py dist
 
           echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
 
@@ -178,8 +179,8 @@ jobs:
               test -s "$root/$helper"
               cmp "$helper" "$root/$helper"
             done < <(find classes -type f -name '*.php' -print0)
-            php "$root/tests/plugin-class-loading.php"
-            php "$root/tests/plugin-class-loading.php" controller
+            OMI_PACKAGE_ROOT="$root" php tests/plugin-class-loading.php
+            OMI_PACKAGE_ROOT="$root" php tests/plugin-class-loading.php controller
           done
 
       - name: Create Git tag for release
@@ -189,7 +190,8 @@ jobs:
         run: |
           set -euo pipefail
           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Tag ${TAG} already exists."
+            git fetch --no-tags origin "refs/tags/${TAG}"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse HEAD)"
           else
             # A lightweight tag avoids requiring a configured Git author identity
             # on the ephemeral GitHub-hosted runner.
@@ -208,16 +210,12 @@ jobs:
           set -euo pipefail
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists; uploading/replacing assets."
-            gh release upload "$TAG" \
-              "dist/${PACKAGE}.zip" \
-              "dist/${PACKAGE}.tar.gz" \
-              dist/SHA256SUMS.txt \
-              --clobber
+            echo "Release ${TAG} already exists; retaining published assets."
           else
             gh release create "$TAG" \
               "dist/${PACKAGE}.zip" \
               "dist/${PACKAGE}.tar.gz" \
+              dist/MD5SUMS.txt \
               dist/SHA256SUMS.txt \
               --title "OMI OJS Integration Plugin ${TAG}" \
               --generate-notes \
