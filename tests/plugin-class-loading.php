@@ -7,7 +7,7 @@ namespace PKP\plugins { class GenericPlugin {} }
 namespace PKP\form { class Form {} }
 namespace PKP\core { class PKPBaseController {} }
 namespace {
-    $root = dirname(__DIR__);
+    $root = getenv('OMI_PACKAGE_ROOT') ?: dirname(__DIR__);
     $entry = ($argv[1] ?? '') === 'controller'
         ? '/StudioIntegrationApiController.php' : '/StudioIntegrationPlugin.php';
     require $root . $entry;

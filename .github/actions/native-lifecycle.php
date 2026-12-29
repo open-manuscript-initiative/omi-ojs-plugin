@@ -67,6 +67,11 @@ if (in_array($mode, ['install', 'install-candidate', 'upgrade'], true)) {
         require_once $root . '/PackageIntegrity.php';
         \APP\plugins\generic\studioIntegration\PackageIntegrity::assertComplete($root);
     }
+    if ($mode !== 'install') {
+        foreach (['tests', 'scripts', '.git', '.github', 'node_modules', 'demos'] as $directory) {
+            if (file_exists($root . '/' . $directory)) throw new RuntimeException('Development files remain after ' . $mode . ': ' . $directory);
+        }
+    }
     $installed = $dao->getCurrentVersion('plugins.generic', 'studioIntegration');
     if (!$installed || $installed->compare($version) !== 0) throw new RuntimeException('Native installer did not record the installed plugin version');
     // Compare every installed file with the exact input archive, also when the
@@ -120,12 +125,17 @@ if (in_array($mode, ['install', 'install-candidate', 'upgrade'], true)) {
     $checkForm = function ($message, bool $incomplete) use ($values): void {
         if (!$message->getStatus() || !is_string($message->getContent())) throw new RuntimeException('Settings modal requires a successful HTML response');
         $html = $message->getContent();
+        if (str_contains($html, $values['sharedSecret'])) throw new RuntimeException('Settings contain the stored secret');
         $dom = new DOMDocument();
         @$dom->loadHTML($html);
         $xpath = new DOMXPath($dom);
         foreach ($values as $key => $value) {
             // Native FBV adds a random suffix to ids; field names are stable.
             $input = $xpath->query('//input[@name="' . $key . '"]')->item(0);
+            if ($key === 'sharedSecret') {
+                if ($input?->getAttribute('type') !== 'password') throw new RuntimeException('Expected a password input');
+                $value = '';
+            }
             if (!$input || $input->getAttribute('value') !== (string)$value) throw new RuntimeException('Saved settings field missing or changed: ' . $key);
             if ($input->hasAttribute('disabled') !== $incomplete) throw new RuntimeException('Incorrect settings editability: ' . $key);
         }

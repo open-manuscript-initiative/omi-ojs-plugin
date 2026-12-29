@@ -19,7 +19,7 @@ $(function() {
             {fbvElement type="text" id="installationId" value=$installationId size=$fbvStyles.size.LARGE disabled=$installationIncomplete}
         {/fbvFormSection}
         {fbvFormSection title="plugins.generic.studioIntegration.settings.sharedSecret"}
-            {fbvElement type="text" id="sharedSecret" value=$sharedSecret size=$fbvStyles.size.LARGE disabled=$installationIncomplete}
+            {fbvElement type="text" id="sharedSecret" password=true autocomplete="new-password" value="" size=$fbvStyles.size.LARGE disabled=$installationIncomplete}
         {/fbvFormSection}
         {fbvFormSection title="plugins.generic.studioIntegration.settings.tokenTtl"}
             {fbvElement type="text" id="tokenTtl" value=$tokenTtl size=$fbvStyles.size.SMALL disabled=$installationIncomplete}

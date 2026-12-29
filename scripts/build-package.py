@@ -3,7 +3,9 @@
 import gzip
 import hashlib
 import io
+import json
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tarfile
@@ -14,15 +16,31 @@ root = Path(__file__).resolve().parent.parent
 output = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / 'dist'
 output.mkdir(parents=True, exist_ok=True)
 version = ET.parse(root / 'version.xml').findtext('release')
-if not version or not version.endswith('.0'):
+if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+\.0', version or ''):
     raise SystemExit('version.xml must contain a four-component plugin release')
 package = 'studioIntegration-ojs-3.5-v' + version[:-2]
 names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root).decode().split('\0')
+# PackageIntegrity is the runtime inventory for installation and upgrades.
+# Use its explicit list, never a recursive copy of the development checkout.
+read_inventory = r"""
+require 'PackageIntegrity.php';
+$guard = new ReflectionClass(\APP\plugins\generic\studioIntegration\PackageIntegrity::class);
+echo json_encode($guard->getConstant('REQUIRED_FILES'), JSON_THROW_ON_ERROR);
+"""
+runtime = set(json.loads(subprocess.check_output(['php', '-r', read_inventory], cwd=root)))
+documents = {'LICENSE', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'AI-DECLARATION.md'}
+expected = runtime | documents
+if not expected.issubset(names):
+    raise SystemExit('Missing tracked package files: ' + ', '.join(sorted(expected.difference(names))))
 payload = {}
 for name in sorted(filter(None, names)):
     parts = PurePosixPath(name).parts
-    if any(part.startswith('.') for part in parts) or parts[0] == 'dist':
+    if name not in expected and not (len(parts) == 2 and parts[0] == 'docs' and name.endswith('.md')):
         continue
+    if any(part.startswith('.') or part in {'tests', 'scripts', 'node_modules', 'demo', 'demos', 'examples'} for part in parts):
+        raise SystemExit('Development path in package inventory: ' + name)
+    if any((root / parent).is_symlink() for parent in PurePosixPath(name).parents):
+        raise SystemExit('Unsupported directory link: ' + name)
     path = root / name
     if not path.is_file() or path.is_symlink():
         raise SystemExit('Missing or unsupported source file: ' + name)
@@ -65,4 +83,9 @@ with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as archive
         archive.writestr(entry, data)
 checksums = ''.join(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name + '\n' for path in [zip_path, tar_path])
 (output / 'SHA256SUMS.txt').write_text(checksums)
+# PKP's plugins.xml requires MD5. SHA-256 remains the release integrity check.
+(output / 'MD5SUMS.txt').write_text(''.join(
+    hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest() + '  ' + path.name + '\n'
+    for path in [zip_path, tar_path]
+))
 print(package)

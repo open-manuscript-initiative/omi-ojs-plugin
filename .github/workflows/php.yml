@@ -51,17 +51,6 @@ jobs:
           php tests/incomplete-installation.php
           php tests/incomplete-installation.php mixed
 
-      - name: Build and extract packages using native PHP
-        shell: bash
-        run: |
-          set -euo pipefail
-          target="$(mktemp -d)"
-          trap 'rm -rf "$target"' EXIT
-          python3 scripts/build-package.py "$target"
-          for archive in "$target"/*.tar.gz "$target"/*.zip; do
-            php tests/package-extraction.php "$archive"
-          done
-
       - name: Check direct plugin class loading without legacy index
         run: |
           php tests/plugin-class-loading.php
@@ -114,6 +103,23 @@ jobs:
 
       - name: Check editorial workflow projection
         run: php tests/workflow-snapshot.php
+
+      - name: Check PKP settings and translations
+        run: |
+          php tests/gallery-settings.php
+          python3 tests/gallery-locales.py
+
+      - name: Build and verify the actual gallery packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$(mktemp -d)"
+          trap 'rm -rf "$target"' EXIT
+          python3 scripts/build-package.py "$target"
+          python3 tests/gallery-package.py "$target"
+          for archive in "$target"/*.tar.gz "$target"/*.zip; do
+            php tests/package-extraction.php "$archive"
+          done
 
       - name: Lint PHP sources
         shell: bash

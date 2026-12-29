@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: OMI OJS Integration Plugin 1.1.14\n"
+"Project-Id-Version: OMI OJS Integration Plugin\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-08-12 05:55+0200\n"
 "PO-Revision-Date: 2026-08-12 05:55+0200\n"
@@ -33,16 +33,22 @@ msgid "plugins.generic.studioIntegration.settings.installationId"
 msgstr "Stable installation ID (optional)"
 
 msgid "plugins.generic.studioIntegration.settings.sharedSecret"
-msgstr "Shared secret"
+msgstr "Shared secret (leave blank to keep the current value)"
 
 msgid "plugins.generic.studioIntegration.settings.tokenTtl"
 msgstr "Launch token lifetime in seconds (60–3600)"
 
 msgid "plugins.generic.studioIntegration.settings.invalidUrl"
-msgstr "Enter a valid Studio URL."
+msgstr "Use an HTTPS Studio base URL without credentials, query or fragment. HTTP is allowed only on loopback."
 
 msgid "plugins.generic.studioIntegration.settings.installationIncomplete"
 msgstr "The plugin installation is incomplete or some files are unreadable. This check does not delete saved settings. Saving is disabled until the complete plugin package is restored and file permissions are corrected."
 
 msgid "plugins.generic.studioIntegration.openIssueInStudio"
 msgstr "Open complete issue in Studio"
+
+msgid "plugins.generic.studioIntegration.settings.invalidSecret"
+msgstr "For initial setup or rotation, enter a random shared secret of at least 32 bytes."
+
+msgid "plugins.generic.studioIntegration.openingStudio"
+msgstr "Opening Studio…"

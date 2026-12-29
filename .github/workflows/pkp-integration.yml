@@ -117,6 +117,9 @@ jobs:
           echo "db752d6ef57d5670cb13e4e75ce3450c3521da04474dc695bac36d1fb1d6b353  $known_good" | sha256sum --check
           mapfile -t archives < <(find "$package_dir" -maxdepth 1 -name '*.tar.gz' ! -name '*v1.8.3.tar.gz' ! -name '*v1.6.0.tar.gz' -type f)
           test "${#archives[@]}" -eq 1
+          previous="$package_dir/studioIntegration-ojs-1.16.0.tar.gz"
+          curl --fail --location --retry 3 'https://github.com/open-manuscript-initiative/omi-ojs-plugin/releases/download/v1.16.0/studioIntegration-ojs-3.5-v1.16.0.tar.gz' --output "$previous"
+          echo "c1b142b75f5c7aa89abe5e2949b8fa513c0d9ce83367efc5d9addb01d042a497  $previous" | sha256sum --check
           # Keep test code outside the plugin directory: native upgrades delete it.
           cp .github/actions/native-lifecycle.php "$app_dir/omi-native-lifecycle.php"
           cp .github/actions/http-portability.sh "$app_dir/omi-http-portability.sh"
@@ -125,7 +128,7 @@ jobs:
           sudo chown -R omi-plugin-test "$app_dir"
           chmod -R a+rX "$package_dir"
           cd "$app_dir"
-          for start_archive in "$known_good" "$baseline"; do
+          for start_archive in "$known_good" "$baseline" "$previous"; do
             for operation in install upgrade; do
               sudo -u omi-plugin-test env \
                 OMI_NATIVE_INSTALL_TEST=1 OMI_NATIVE_TEST_APP="$app_dir" \

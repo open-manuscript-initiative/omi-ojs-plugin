@@ -246,7 +246,7 @@ class StudioIntegrationPlugin extends GenericPlugin
         if (!$context || !$user || !$issue->getId() || $issue->getPublished() ||
             (int)$issue->getJournalId() !== (int)$context->getId() ||
             !$user->hasRole([Role::ROLE_ID_MANAGER, Role::ROLE_ID_SITE_ADMIN], $context->getId()) ||
-            trim((string)$this->getSetting($context->getId(), 'studioUrl')) === '' ||
+            self::studioBaseUrl($this->getSetting($context->getId(), 'studioUrl')) === '' ||
             $this->getInstallationError()) {
             return null;
         }
@@ -335,12 +335,12 @@ class StudioIntegrationPlugin extends GenericPlugin
         );
         $reviewerMode = $launchMode === 'review';
         $contextId = $context->getId();
-        $studioUrl = rtrim(trim((string)$this->getSetting($contextId, 'studioUrl')), '/');
+        $studioUrl = self::studioBaseUrl($this->getSetting($contextId, 'studioUrl'));
         if ($studioUrl === '') {
             return false;
         }
 
-        if (!$installationError && $launchMode !== 'review' && $this->ensureSharedSecret($contextId) === '') {
+        if (!$installationError && $launchMode !== 'review' && $this->getSharedSecret($contextId) === '') {
             return false;
         }
 
@@ -356,6 +356,7 @@ class StudioIntegrationPlugin extends GenericPlugin
             'launchEndpoint' => $launchEndpoint,
             'mode' => $launchMode,
             'installationError' => $installationError ? __('plugins.generic.studioIntegration.settings.installationIncomplete') : null,
+            'openingLabel' => __('plugins.generic.studioIntegration.openingStudio'),
             'label' => $reviewerMode
                 ? __('plugins.generic.studioIntegration.openInStudioForReview')
                 : __('plugins.generic.studioIntegration.openInStudio'),
@@ -371,13 +372,13 @@ class StudioIntegrationPlugin extends GenericPlugin
             ['contexts' => ['backend']]
         );
         $templateMgr->addJavaScript(
-            'studioIntegrationLauncher185',
-            $pluginBase . '/js/studioIntegration.js?v=1.8.5',
+            'studioIntegrationLauncher1161',
+            $pluginBase . '/js/studioIntegration.js?v=1.16.1',
             ['contexts' => ['backend']]
         );
         $templateMgr->addStyleSheet(
-            'studioIntegrationLauncher185',
-            $pluginBase . '/css/studioIntegration.css?v=1.8.5',
+            'studioIntegrationLauncher1161',
+            $pluginBase . '/css/studioIntegration.css?v=1.16.1',
             ['contexts' => ['backend']]
         );
 
@@ -441,12 +442,12 @@ class StudioIntegrationPlugin extends GenericPlugin
         }
 
         $contextId = $context->getId();
-        $studioUrl = rtrim(trim((string)$this->getSetting($contextId, 'studioUrl')), '/');
+        $studioUrl = self::studioBaseUrl($this->getSetting($contextId, 'studioUrl'));
         if ($studioUrl === '') {
             return null;
         }
 
-        $secret = $this->ensureSharedSecret($contextId);
+        $secret = $this->getSharedSecret($contextId);
         if ($secret === '') {
             return null;
         }
@@ -538,8 +539,8 @@ class StudioIntegrationPlugin extends GenericPlugin
         if (!$issue || (int)$issue->getJournalId() !== (int)$contextId || $issue->getPublished()) {
             return null;
         }
-        $studioUrl = rtrim(trim((string)$this->getSetting($contextId, 'studioUrl')), '/');
-        $secret = $this->ensureSharedSecret($contextId);
+        $studioUrl = self::studioBaseUrl($this->getSetting($contextId, 'studioUrl'));
+        $secret = $this->getSharedSecret($contextId);
         if ($studioUrl === '' || $secret === '') return null;
         $ttl = (int)$this->getSetting($contextId, 'tokenTtl');
         if ($ttl < 60 || $ttl > 3600) $ttl = 300;
@@ -607,12 +608,12 @@ class StudioIntegrationPlugin extends GenericPlugin
         }
 
         $contextId = $context->getId();
-        $studioUrl = rtrim(trim((string)$this->getSetting($contextId, 'studioUrl')), '/');
+        $studioUrl = self::studioBaseUrl($this->getSetting($contextId, 'studioUrl'));
         if ($studioUrl === '') {
             return null;
         }
 
-        $secret = $this->ensureSharedSecret($contextId);
+        $secret = $this->getSharedSecret($contextId);
         if ($secret === '') {
             return null;
         }
@@ -763,18 +764,32 @@ class StudioIntegrationPlugin extends GenericPlugin
         return true;
     }
 
-    private function ensureSharedSecret(int $contextId): string
+    /** Check stored settings as well as form input before sending a launch assertion. */
+    public static function studioBaseUrl(mixed $value): string
     {
-        $secret = (string)$this->getSetting($contextId, 'sharedSecret');
-        if ($secret !== '') {
-            return $secret;
-        }
-        try {
-            $secret = bin2hex(random_bytes(32));
-            $this->updateSetting($contextId, 'sharedSecret', $secret, 'string');
-            return $secret;
-        } catch (\Throwable) {
+        if (!is_string($value)) {
             return '';
         }
+        $url = trim($value);
+        if (!filter_var($url, FILTER_VALIDATE_URL) || str_contains($url, '\\')) {
+            return '';
+        }
+        $parts = parse_url($url);
+        if (empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+            || isset($parts['query']) || isset($parts['fragment'])) {
+            return '';
+        }
+        $scheme = strtolower($parts['scheme'] ?? '');
+        $local = in_array(strtolower($parts['host']), ['localhost', '127.0.0.1', '[::1]'], true);
+        if ($scheme !== 'https' && !($scheme === 'http' && $local)) {
+            return '';
+        }
+        return rtrim($url, '/');
+    }
+
+    private function getSharedSecret(int $contextId): string
+    {
+        // Only a deliberate, validated configuration change may create or rotate a secret.
+        return (string)$this->getSetting($contextId, 'sharedSecret');
     }
 }

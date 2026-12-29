@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.1.0 — 2026-12-29
+
+- Restrict release archives to runtime files and documentation. Verify both archives, the file manifest, the previous release upgrade and the checksums in CI. Keep published assets immutable.
+- Preserve stored secrets on blank saves and omit them from settings HTML. Require an explicit initial key and validate stored and submitted Studio URLs. Remote HTTP installations must switch to HTTPS before upgrading.
+- Document data exchange and private reporting. Check English, Hungarian and German translations and settings behaviour.
+
 ## 1.16.0.0 — 2026-12-15
 
 - Advertise native `omi-svg-static/1` JATS images per inspected publication. Verify exact UTF-8 SVG bytes, canonical base64, SHA-256, local references and bounded static geometry before storage; keep the existing raster transfer compatible.
